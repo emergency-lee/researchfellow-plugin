@@ -52,7 +52,7 @@ npm install -g @anthropic-ai/claude-code
 터미널에서 Claude Code를 실행(`claude` 입력)한 뒤, 채팅창에 차례로 입력하세요:
 
 ```
-/plugin marketplace add Pandoll-AI/researchfellow-plugin
+/plugin marketplace add emergency-lee/researchfellow-plugin
 /plugin install researchfellow
 ```
 

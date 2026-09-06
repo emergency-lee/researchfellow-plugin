@@ -28,7 +28,7 @@ Option A — session-only load (good for trying it out):
 
 Option B — persistent install via marketplace, inside a Claude Code session:
 
-    /plugin marketplace add Pandoll-AI/researchfellow-plugin   # or a local path
+    /plugin marketplace add emergency-lee/researchfellow-plugin   # or a local path
     /plugin install researchfellow
 
 Verify: start Claude Code in an empty folder and run `/rf` (or `/researchfellow`).
