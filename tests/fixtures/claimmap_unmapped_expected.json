@@ -2,7 +2,23 @@
   "claims": [],
   "unmapped": [
     {
-      "text": "The crude OR was 1.45 (95% CI 1.10-1.90) in the unmatched sample."
+      "text": "The crude OR was 1.45 (95% CI 1.10-1.90) in the unmatched sample.",
+      "reason": "literal numeric statement is not bound to named result_cells"
     }
-  ]
+  ],
+  "diagnostics": {
+    "unverified_means": "Unverified is the conservative default: no numerical binding to named result_cells, or citation identity was not found locally. It is not proof that the sentence is false, fabricated, or scientifically wrong.",
+    "numerically_consistent_means": "The claim text contains the bound rendered tokens/units, and those tokens are a format of the named result_cells values. This is not scientific, causal, or clinical verification.",
+    "citation_identity_ok_means": "PMID/DOI syntax is well-formed and the identifier exists in the local evidence table. Citation identity is not scientific support.",
+    "integrity_consistent_means": "results_sha256 used sha256-canonical-json (payload minus that field). provenance.plan_sha256 used sha256-file (raw plan bytes) when --plan or plan_file_sha256 was supplied. Direct hash check only; not an authenticity signature against a malicious rehash.",
+    "scientific_support": "not_assessed"
+  },
+  "results_integrity": "not_checked",
+  "plan_integrity": "not_checked",
+  "bindings_applied": false,
+  "hash_algorithms": {
+    "results_sha256": "sha256-canonical-json",
+    "plan_sha256": "sha256-file",
+    "plan_check": "not_checked"
+  }
 }

@@ -19,11 +19,13 @@ not only the existence of “Table 2.” Derived percentages/rounding need the s
 and reproducible transformation. Copy estimates from verified output, never infer them
 from a p-value, code comment, image label or synthetic example.
 
-The current `claim_map.py` can recognize a table-name mention without reading its cells;
-`verified` is therefore a linkage hint, not numerical verification. Likewise checklist
-keyword hits, a “Limitations” heading and a signature do not establish substantive coverage.
-Do not promote those statuses to manuscript-quality assurance. Check the affected claims
-against source cells and methods, and report unresolved mappings honestly.
+Use `claim_map.py --results <results.json> --bindings <bindings.json> --plan <plan.json>`
+for numerical verification. In plugin 0.5.0 a table-name mention alone remains unverified;
+the binding must match the completed real-mode run, plan identity and actual source cells.
+Use the result-claim template for supported rendering/rounding. This checks numeric
+consistency, not data authenticity or scientific/causal support. Checklist keyword hits,
+a “Limitations” heading and a signature likewise do not establish substantive coverage.
+Report unresolved or ineligible mappings honestly; do not promote them to assurance.
 
 ## Tables and figures: choose for the estimand
 
@@ -142,8 +144,8 @@ clinical recommendation to make a weak result sound important.
 
 Use current official STROBE (+ RECORD), TRIPOD+AI or STARD as appropriate; extensions need
 their own guidance. Complete a page/section-specific crosswalk with evidence of actual
-content, partial/missing/not-applicable status and reasons. Local checklists are selected
-legacy screens, not full official compliance. Address SAMPL and target-journal requirements
+content, partial/missing/not-applicable status and reasons. Local checklists are machine
+item mappings, not full official compliance certification. Address SAMPL and journal requirements
 for statistical presentation. Preserve protocol/SAP amendments and code/data availability
 constraints; do not fabricate “available on request” access commitments.
 

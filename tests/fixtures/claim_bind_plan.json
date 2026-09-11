@@ -1,0 +1,7 @@
+{
+  "primary_method": "cox",
+  "confounding_strategy": "iptw",
+  "covariates": ["age"],
+  "missing_data": "complete_case",
+  "estimand": "ATE"
+}

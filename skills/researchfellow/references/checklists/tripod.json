@@ -1,18 +1,28 @@
 {
   "guideline": "TRIPOD",
   "version": "2015",
+  "legacy": true,
+  "superseded_by": "TRIPOD+AI",
+  "extraction_status": "legacy_subset",
   "applies_to": ["prediction"],
-  "note": "Prediction/prognostic model development or validation. Subset of key checkable items for coverage screening.",
+  "citation": {
+    "title": "Transparent Reporting of a multivariable prediction model for Individual Prognosis or Diagnosis (TRIPOD)",
+    "paper": "Collins GS, et al. Ann Intern Med. 2015;162(1):55-63",
+    "doi": "10.7326/M14-0697",
+    "accessed": "2026-09-11",
+    "note": "LEGACY subset retained for mapper compatibility. Prediction studies should use TRIPOD+AI 2024 (tripod_ai.json). This file is not the 2015 full checklist and is not TRIPOD+AI."
+  },
+  "note": "Legacy TRIPOD (2015) selected items. AUC is discrimination, not calibration. Empty Limitations heading is not coverage.",
   "items": [
-    {"id": "TRIPOD-1", "section": "Title", "label": "Identify as development/validation of a prediction model", "required": true, "anchors": ["prediction model", "prognostic", "risk model", "development", "validation"]},
-    {"id": "TRIPOD-4a", "section": "Methods", "label": "Source of data / design", "required": true, "anchors": ["cohort", "source of data", "study design"]},
-    {"id": "TRIPOD-6a", "section": "Methods", "label": "Outcome definition", "required": true, "anchors": ["outcome", "defined"]},
-    {"id": "TRIPOD-7a", "section": "Methods", "label": "Predictors defined", "required": true, "anchors": ["predictor", "candidate variable", "feature"]},
-    {"id": "TRIPOD-8", "section": "Methods", "label": "Sample size", "required": false, "anchors": ["sample size", "events per variable", "epv"]},
-    {"id": "TRIPOD-9", "section": "Methods", "label": "Missing data handling", "required": true, "anchors": ["missing", "imputation"]},
-    {"id": "TRIPOD-10b", "section": "Methods", "label": "Predictor selection + model type", "required": true, "anchors": ["logistic", "cox", "lasso", "selection", "backward", "penaliz"]},
-    {"id": "TRIPOD-10d", "section": "Methods", "label": "Internal/external validation", "required": true, "anchors": ["validation", "bootstrap", "cross-validation", "external"]},
-    {"id": "TRIPOD-16", "section": "Results", "label": "Discrimination AND calibration", "required": true, "anchors": ["c-statistic", "auc", "discrimination", "calibration"]},
-    {"id": "TRIPOD-18", "section": "Discussion", "label": "Limitations", "required": true, "anchors": ["limitation", "overfitting", "optimism"]}
+    {"id": "TRIPOD-1", "section": "Title", "match_scope": "title_or_abstract", "label": "Identify as development/validation of a prediction model", "required": true, "anchors": ["prediction model", "prognostic", "risk model", "development", "validation"]},
+    {"id": "TRIPOD-4a", "section": "Methods", "match_scope": "methods", "label": "Source of data / design", "required": true, "anchors": ["cohort", "source of data", "study design", "registry"]},
+    {"id": "TRIPOD-6a", "section": "Methods", "match_scope": "methods", "label": "Outcome definition", "required": true, "anchors": ["outcome", "defined", "time horizon"]},
+    {"id": "TRIPOD-7a", "section": "Methods", "match_scope": "methods", "label": "Predictors defined", "required": true, "anchors": ["predictor", "candidate variable", "feature"]},
+    {"id": "TRIPOD-8", "section": "Methods", "match_scope": "methods", "label": "Sample size", "required": false, "anchors": ["sample size", "events per variable", "epv"]},
+    {"id": "TRIPOD-9", "section": "Methods", "match_scope": "methods", "label": "Missing data handling", "required": true, "anchors": ["missing data", "imputation"]},
+    {"id": "TRIPOD-10b", "section": "Methods", "match_scope": "methods", "label": "Predictor selection + model type", "required": true, "anchors": ["logistic", "cox", "lasso", "selection", "backward", "penaliz"]},
+    {"id": "TRIPOD-10d", "section": "Methods", "match_scope": "methods", "label": "Internal/external validation", "required": true, "anchors": ["validation", "bootstrap", "cross-validation", "external"]},
+    {"id": "TRIPOD-16", "section": "Results", "match_scope": "results", "label": "Discrimination AND calibration (AUC alone is not calibration)", "required": true, "anchors": ["c-statistic", "auc", "discrimination", "calibration"], "require_groups": [["auc", "c-statistic", "c-index", "discrimination"], ["calibration", "calibration plot", "calibration slope", "hosmer", "brier"]]},
+    {"id": "TRIPOD-18", "section": "Discussion", "match_scope": "discussion", "label": "Limitations", "required": true, "anchors": ["limitation", "overfitting", "optimism"]}
   ]
 }

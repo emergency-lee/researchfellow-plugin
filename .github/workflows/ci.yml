@@ -17,5 +17,14 @@ jobs:
       # is installed too so the real-data model-fit test actually runs (not skipped).
       - name: Install dependencies
         run: pip install -r requirements-dev.txt -r requirements.txt
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: 'release'
+          use-public-rspm: true
+      - name: Install scoped R dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/rf-r-library"
+          echo "R_LIBS_USER=$RUNNER_TEMP/rf-r-library" >> "$GITHUB_ENV"
+          Rscript --vanilla -e 'lib <- commandArgs(TRUE)[1]; install.packages(c("jsonlite", "sandwich"), lib=lib, repos="https://cloud.r-project.org"); stopifnot(all(vapply(c("jsonlite", "sandwich"), requireNamespace, logical(1), quietly=TRUE, lib.loc=lib)))' "$RUNNER_TEMP/rf-r-library"
       - name: Run trust-foundation suite
         run: python -m pytest tests/ -v

@@ -1,0 +1,8 @@
+{
+  "primary_method": "cox",
+  "confounding_strategy": "iptw",
+  "covariates": ["age"],
+  "missing_data": "complete_case",
+  "estimand": "ATE",
+  "notes": "코호트 계획 — multi-line UTF-8"
+}

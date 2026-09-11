@@ -104,14 +104,14 @@ changed result provenance are not redundant checks.
 | Model formula/weights/imputation/estimand | SAP decision, execution evidence, diagnostics, affected outputs and Methods | Unrelated analyses with no shared dependency |
 | Reviewer-requested analysis | Requested branch, status label, dependent claims/abstract | Unaffected primary analysis and closed revision rounds |
 
-Call the existing `state_tool.py cascade` for registered changed artifacts and apply its
-actual invalidations. **The current DAG does not track `analysis_plan` or these knowledge
-notes fully.** Until that is implemented, changes to plan/assessment must explicitly
-update the parent SAP/protocol when scientifically applicable and invalidate affected
-registered results/checklists/packages in state, with an audit event. Never claim this
-manual overlay happened automatically. Never edit an old approved decision in place.
+Call `state_tool.py cascade` for registered changed artifacts and apply its actual
+invalidations. Plugin 0.5.0 registers `analysis_plan` and `knowledge_assessment` with
+downstream dependencies. Register the files through the state contract; the read-only
+judge does not apply changes itself. Update parent SAP/protocol when scientifically
+applicable, apply proposed state changes and append an audit event. Unregistered notes
+still need host-managed dependency assessment. Never edit an approved decision in place.
 
-For results already seen, record what was known before each change. The current decision
-checker catches only some primary changes and cannot reconstruct the full history.
-Its `ok:false` (including `t0_unknown` with exit 0) means unresolved evidence, not success.
-Draft exploratory work separately; do not rewrite a post-result choice as prespecified.
+For results already seen, record what was known before each change. The decision checker
+covers registered scientific amendments but cannot reconstruct unrecorded history.
+Unknown timing is unresolved evidence, not success; inspect the report as well as exit
+status. Draft exploratory work separately; do not relabel post-result choices as prespecified.

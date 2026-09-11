@@ -41,6 +41,7 @@ KNOWN_EVENTS = {
 ARTIFACT_NAMES_KO = {
     "idea": "연구 질문", "literature": "문헌 검색 결과", "evidence_table": "근거표",
     "variables": "변수 정의", "protocol": "프로토콜", "sap": "SAP",
+    "analysis_plan": "실행 분석계획", "knowledge_assessment": "연구 판단 근거",
     "shells": "표·그림 틀", "synthetic_results": "합성 결과",
     "extraction_plan": "추출 계획", "qc_report": "QC 보고서",
     "real_results": "실분석 결과", "manuscript": "원고", "checklist": "체크리스트",

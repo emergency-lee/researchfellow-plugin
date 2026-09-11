@@ -16,7 +16,13 @@ def _plan(tmp_path, spec):
     return p
 
 
-def test_plan_emits_cox_r_script(run_script, tmp_path):
+def test_plan_cox_iptw_is_unsupported_or_unvalidated_candidate(run_script, tmp_path):
+    """Cox+IPTW is not a validated executable combination.
+
+    When B's emitter is installed it must refuse rather than write the old
+    unsafe template. Without B, a candidate script may still be written but
+    must not be labeled authoritative. Generation is never validation.
+    """
     spec = {
         "estimand": {"population": "adults", "exposure_var": "drug", "comparator": "other",
                      "outcome_var": "died", "time_var": "fu_days", "measure": "HR"},
@@ -29,15 +35,16 @@ def test_plan_emits_cox_r_script(run_script, tmp_path):
     }
     plan = _plan(tmp_path, spec)
     proc = run_script(RUNNER, "--mode", "plan", "--project-dir", str(tmp_path), "--plan-path", str(plan))
-    assert proc.returncode == 0, proc.stderr
-
-    script = (tmp_path / "analysis" / "scripts" / "analysis.R").read_text()
-    assert "coxph(Surv(fu_days, died)" in script
-    assert "cox.zph(fit)" in script            # PH assumption check emitted
-    assert "weightit(drug ~ age + sex + cci" in script  # IPTW setup
-    assert "EValue" in script                  # sensitivity stub
-    # The tool emits code, never results.
-    assert "risk_ratio" not in script.lower() or "report both" in script.lower()
+    script_path = tmp_path / "analysis" / "scripts" / "analysis.R"
+    if proc.returncode != 0:
+        assert "unsupported" in proc.stderr.lower()
+        return
+    assert script_path.exists()
+    script = script_path.read_text()
+    assert "AUTHORITATIVE" not in script
+    report = json.loads((tmp_path / "analysis" / "plan-report.json").read_text())
+    assert report.get("authoritative") is False
+    assert "candidate" in str(report.get("script_status", "")).lower()
 
 
 def test_plan_emits_r_script_to_v3_analysis_folder(run_script, tmp_path):

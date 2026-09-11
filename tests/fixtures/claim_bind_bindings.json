@@ -1,0 +1,28 @@
+{
+  "schema_version": "1",
+  "bindings": [
+    {
+      "claim_id": "primary-hr",
+      "kind": "numerical_render",
+      "run_id": "run-test-001",
+      "plan_sha256": "3be3f7bb7c95546c33be81ddbc2080aac474f22e7b1e9c0a9146607a609e1872",
+      "cells": [
+        {
+          "name": "primary_estimate",
+          "rendered": "0.72",
+          "unit": "HR"
+        },
+        {
+          "name": "primary_ci_lower",
+          "rendered": "0.61",
+          "unit": "HR"
+        },
+        {
+          "name": "primary_ci_upper",
+          "rendered": "0.85",
+          "unit": "HR"
+        }
+      ]
+    }
+  ]
+}

@@ -28,9 +28,12 @@ STEP_DIRS: Dict[int, str] = {
 ARTIFACT_DIRS: Dict[str, str] = {
     "idea": STEP_DIRS[1], "literature": f"{STEP_DIRS[2]}/literature",
     "evidence_table": STEP_DIRS[3], "variables": STEP_DIRS[4],
-    "protocol": STEP_DIRS[5], "sap": STEP_DIRS[6], "shells": f"{STEP_DIRS[7]}/shells",
+    "protocol": STEP_DIRS[5], "sap": STEP_DIRS[6],
+    "knowledge_assessment": STEP_DIRS[6],
+    "shells": f"{STEP_DIRS[7]}/shells",
     "synthetic_results": f"{STEP_DIRS[8]}/synthetic_results",
     "extraction_plan": STEP_DIRS[9], "qc_report": STEP_DIRS[9],
+    "analysis_plan": STEP_DIRS[10],
     "real_results": f"{STEP_DIRS[10]}/real_results", "manuscript": STEP_DIRS[11],
     "checklist": STEP_DIRS[11], "submission_package": f"{STEP_DIRS[12]}/submission_package",
     "revision": STEP_DIRS[13],
@@ -83,6 +86,20 @@ def resolve_analysis_scripts_dir(project_dir: str) -> str:
 def resolve_qc_report_path(project_dir: str) -> str:
     """Return the QC report path for either supported project layout."""
     return os.path.join(project_dir, STEP_DIRS[9], "qc-report.json") if detect_layout(project_dir) == "v3" else os.path.join(project_dir, "qc-report.json")
+
+
+def resolve_knowledge_assessment_path(project_dir: str) -> str:
+    """Return the knowledge-assessment working note path."""
+    if detect_layout(project_dir) == "v3":
+        return os.path.join(project_dir, STEP_DIRS[6], "knowledge-assessment.md")
+    return os.path.join(project_dir, "knowledge-assessment.md")
+
+
+def resolve_analysis_plan_path(project_dir: str) -> str:
+    """Return the executable analysis-plan.json path (not the plan-report)."""
+    if detect_layout(project_dir) == "v3":
+        return os.path.join(project_dir, STEP_DIRS[10], "analysis-plan.json")
+    return os.path.join(project_dir, "analysis-plan.json")
 
 
 def resolve_analysis_plan_report_path(project_dir: str) -> str:

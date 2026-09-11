@@ -6,6 +6,7 @@
         "kind": "text",
         "id": "99999999"
       },
+      "claim_id": null,
       "sources": [
         {
           "type": "pmid",
@@ -13,7 +14,13 @@
           "verified": false
         }
       ],
-      "status": "unverified"
+      "status": "unverified",
+      "citation_identity": "missing",
+      "scientific_support": "not_assessed",
+      "numerical": {
+        "status": "not_applicable",
+        "reason": ""
+      }
     },
     {
       "text": "Smith et al. (PMID:38812345) was cited with the wrong DOI 10.9999/wrong.doi.",
@@ -21,6 +28,7 @@
         "kind": "text",
         "id": "38812345"
       },
+      "claim_id": null,
       "sources": [
         {
           "type": "pmid",
@@ -33,8 +41,29 @@
           "verified": false
         }
       ],
-      "status": "mismatch"
+      "status": "mismatch",
+      "citation_identity": "mismatch",
+      "scientific_support": "not_assessed",
+      "numerical": {
+        "status": "not_applicable",
+        "reason": ""
+      }
     }
   ],
-  "unmapped": []
+  "unmapped": [],
+  "diagnostics": {
+    "unverified_means": "Unverified is the conservative default: no numerical binding to named result_cells, or citation identity was not found locally. It is not proof that the sentence is false, fabricated, or scientifically wrong.",
+    "numerically_consistent_means": "The claim text contains the bound rendered tokens/units, and those tokens are a format of the named result_cells values. This is not scientific, causal, or clinical verification.",
+    "citation_identity_ok_means": "PMID/DOI syntax is well-formed and the identifier exists in the local evidence table. Citation identity is not scientific support.",
+    "integrity_consistent_means": "results_sha256 used sha256-canonical-json (payload minus that field). provenance.plan_sha256 used sha256-file (raw plan bytes) when --plan or plan_file_sha256 was supplied. Direct hash check only; not an authenticity signature against a malicious rehash.",
+    "scientific_support": "not_assessed"
+  },
+  "results_integrity": "not_checked",
+  "plan_integrity": "not_checked",
+  "bindings_applied": false,
+  "hash_algorithms": {
+    "results_sha256": "sha256-canonical-json",
+    "plan_sha256": "sha256-file",
+    "plan_check": "not_checked"
+  }
 }

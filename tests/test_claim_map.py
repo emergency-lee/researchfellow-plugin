@@ -39,8 +39,20 @@ def test_1_normal_mapping_matches_expected_json(run_script, fixtures_dir):
     assert proc.stdout == expected_path.read_text(encoding="utf-8")
     got = json.loads(proc.stdout)
     assert got == _load(expected_path)
-    assert [c["status"] for c in got["claims"]] == ["verified", "verified", "verified"]
+    # Table/figure name mention used to be status=verified. That was unsafe:
+    # naming Table 2 does not compare result_cells. Those claims are unverified
+    # until --results/--bindings match a numerical_render. Citation identity is
+    # separate from scientific support.
+    assert [c["status"] for c in got["claims"]] == [
+        "unverified",
+        "unverified",
+        "citation_identity_ok",
+    ]
+    assert got["claims"][0]["numerical"]["status"] == "unbound"
+    assert got["claims"][2]["citation_identity"] == "ok"
+    assert got["claims"][2]["scientific_support"] == "not_assessed"
     assert got["unmapped"] == []
+    assert "unverified_means" in got["diagnostics"]
 
 
 def test_2_unknown_pmid_anchor_status(run_script, fixtures_dir):
@@ -119,7 +131,7 @@ def test_5_schema_version_mismatch_is_fail_closed(run_script, fixtures_dir):
     )
     assert proc.returncode != 0
     assert "schema_version mismatch" in proc.stderr
-    assert "99" in proc.stderr
+    # Do not echo the raw schema_version token (arbitrary values).
 
 
 def test_unmapped_or_was_without_ci(run_script, fixtures_dir):
@@ -230,7 +242,11 @@ def test_valid_doi_forms_preserve_identity():
         evidence,
     )
     claim = report["claims"][0]
-    assert claim["status"] == "verified"
+    # sources[].verified remains local identifier identity. Claim status is
+    # citation_identity_ok, not scientific verification.
+    assert claim["status"] == "citation_identity_ok"
+    assert claim["citation_identity"] == "ok"
+    assert claim["scientific_support"] == "not_assessed"
     doi_src = [s for s in claim["sources"] if s["type"] == "doi"]
     assert doi_src[0]["id"] == ident
     assert doi_src[0]["verified"] is True
@@ -244,7 +260,8 @@ def test_pmid_numeric_behavior_preserved():
         "n=1 <!-- claim: text:123 -->",
         {"schema_version": "1", "papers": [{"pmid": "123"}]},
     )
-    assert report["claims"][0]["status"] == "verified"
+    assert report["claims"][0]["status"] == "citation_identity_ok"
+    assert report["claims"][0]["citation_identity"] == "ok"
     assert report["claims"][0]["sources"] == [
         {"type": "pmid", "id": "123", "verified": True},
     ]
@@ -266,6 +283,7 @@ def test_signed_estimates_unmapped_without_anchor():
         assert report["claims"] == [], text
         assert report["unmapped"], text
         assert report["unmapped"][0]["text"] == text
+        assert "not bound" in report["unmapped"][0]["reason"]
 
 
 def test_anchored_estimates_remain_mapped():
@@ -280,7 +298,9 @@ def test_anchored_estimates_remain_mapped():
     )
     report = cm.map_claims(manuscript, _EMPTY_EVIDENCE)
     assert report["unmapped"] == []
-    assert [c["status"] for c in report["claims"]] == ["verified", "verified"]
+    # Anchored but unbound numbers: mapped to a claim, not verified.
+    assert [c["status"] for c in report["claims"]] == ["unverified", "unverified"]
+    assert [c["numerical"]["status"] for c in report["claims"]] == ["unbound", "unbound"]
     assert [c["text"] for c in report["claims"]] == [
         "The SMD = -0.45.",
         "RD = \u22120.2.",

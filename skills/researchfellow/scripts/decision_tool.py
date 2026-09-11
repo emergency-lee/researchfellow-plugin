@@ -17,7 +17,17 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import phi_detect
 from rf_paths import resolve_state_path, resolve_system_dir, resolve_system_file
 
-POST_HOC_FIELDS = frozenset({"primary_outcome", "primary_analysis"})
+# Scientific fields: a post-outcome change here is a primary scientific change.
+# Cosmetic fields (caption, rounding, formatting) are omitted on purpose.
+POST_HOC_FIELDS = frozenset({
+    "primary_outcome", "primary_analysis",
+    "question", "estimand", "comparator", "time_zero",
+    "eligibility", "covariates", "missingness", "missing_data",
+    "sensitivity", "sensitivity_strategy",
+})
+COSMETIC_FIELDS = frozenset({
+    "caption", "rounding", "formatting", "table_caption", "decimal_places",
+})
 SOURCES = ("user", "recommended_accepted", "autonomous")
 LEVELS = ("A", "B", "C")
 KINDS = ("decision", "knowledge_check", "exploratory")
@@ -25,6 +35,10 @@ SLUG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 T0_UNKNOWN_NOTE = (
     "실제 분석 결과는 등록되어 있으나 산출 시점을 확인할 수 없습니다. "
     "verified_at, 감사 기록의 ARTIFACT_CREATED, 결과 파일 시각이 모두 없습니다."
+)
+DECISION_TIME_UNKNOWN_NOTE = (
+    "과학적 결정 기록에 산출 시점을 읽을 수 없는 항목이 있어 "
+    "결과 확인 이후 변경인지 판정할 수 없습니다."
 )
 
 
@@ -358,23 +372,56 @@ def _post_hoc_ids(records: List[Dict[str, Any]], t0: datetime) -> List[str]:
     return ids
 
 
+def _scientific_decision_records(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    scientific: List[Dict[str, Any]] = []
+    for record in records:
+        if record.get("kind") != "decision":
+            continue
+        field = record.get("field")
+        if field in COSMETIC_FIELDS:
+            continue
+        if field in POST_HOC_FIELDS:
+            scientific.append(record)
+    return scientific
+
+
 def cmd_check(args: argparse.Namespace) -> None:
     _require_project_dir(args.project_dir)
     state = _load_state(args.project_dir)
+    records = _read_jsonl(_decisions_path(args.project_dir))
+    scientific = _scientific_decision_records(records)
     t0, t0_reason = _resolve_t0(state, args.project_dir)
     if t0 is None:
-        if t0_reason == "t0_unknown":
-            _emit({"ok": False, "reason": "t0_unknown", "note": T0_UNKNOWN_NOTE}, 0)
+        if t0_reason == "t0_unknown" and scientific:
+            ids = [item["id"] for item in scientific if isinstance(item.get("id"), str)]
+            _emit({
+                "ok": False,
+                "reason": "t0_unknown",
+                "note": T0_UNKNOWN_NOTE,
+                "decisions": ids,
+            }, 2)
         _emit({"ok": True}, 0)
-    ids = _post_hoc_ids(_read_jsonl(_decisions_path(args.project_dir)), t0)
+    missing_at = [
+        item for item in scientific
+        if _parse_iso(item.get("at")) is None
+    ]
+    if missing_at:
+        ids = [item["id"] for item in missing_at if isinstance(item.get("id"), str)]
+        _emit({
+            "ok": False,
+            "reason": "decision_time_unknown",
+            "note": DECISION_TIME_UNKNOWN_NOTE,
+            "decisions": ids,
+        }, 2)
+    ids = _post_hoc_ids(records, t0)
     if not ids:
         _emit({"ok": True}, 0)
     _emit({
         "ok": False,
         "blocker": {
-            "what": "실제 분석 결과를 확인한 뒤에 주요 결과 지표 또는 주분석이 바뀌었습니다",
-            "why": "결과를 본 뒤 주요 지표나 주분석을 바꾸면, 미리 정해 둔 분석이 아니라 결과에 맞춰 해석을 고른 것으로 읽힙니다",
-            "unlock": "원래 사전 지정한 지표로 되돌리거나, 이번 변경을 탐색적 분석으로 기록하면 진행할 수 있습니다",
+            "what": "실제 분석 결과를 확인한 뒤에 주요 과학적 결정이 바뀌었습니다",
+            "why": "결과를 본 뒤 질문·추정 대상·비교·시점·대상·공변량·결측·민감도 전략 또는 주분석을 바꾸면, 미리 정해 둔 분석이 아니라 결과에 맞춰 해석을 고른 것으로 읽힙니다",
+            "unlock": "원래 사전 지정한 결정으로 되돌리거나, 이번 변경을 탐색적 분석으로 기록하면 진행할 수 있습니다",
             "meanwhile": "탐색적 분석과 민감도 분석은 따로 정리할 수 있습니다",
         },
         "decisions": ids,

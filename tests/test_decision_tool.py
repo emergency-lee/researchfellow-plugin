@@ -214,15 +214,53 @@ def test_check_uses_path_mtime_as_t0(tmp_path, run_script):
     assert json.loads(proc.stdout)["ok"] is False
 
 
-def test_check_t0_unknown_when_no_timestamp_source(tmp_path, run_script):
+def test_check_t0_unknown_without_scientific_decisions_is_ok(tmp_path, run_script):
+    """Unknown outcome timing is not imposed when nothing scientific changed."""
     project = _init_project(tmp_path, run_script)
     _patch_state(project)
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
+    assert json.loads(proc.stdout) == {"ok": True}
+
+
+def test_check_t0_unknown_with_scientific_decision_fails_closed(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project)
+    recorded = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "11",
+        "--level", "C",
+        "--field", "estimand",
+        "--chosen", "risk_difference",
+        "--source", "user",
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    proc = run_script(DECISION, "check", "--project-dir", str(project))
+    assert proc.returncode == 2, proc.stdout
     payload = json.loads(proc.stdout)
     assert payload["ok"] is False
     assert payload["reason"] == "t0_unknown"
     assert isinstance(payload.get("note"), str) and payload["note"]
+    assert "d-0001" in payload.get("decisions", [])
+
+
+def test_check_t0_unknown_ignores_cosmetic_and_level_a_caption(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project)
+    recorded = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "11",
+        "--level", "A",
+        "--field", "caption",
+        "--chosen", "Figure 1 title tweak",
+        "--source", "autonomous",
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    proc = run_script(DECISION, "check", "--project-dir", str(project))
+    assert proc.returncode == 0, proc.stdout
+    assert json.loads(proc.stdout) == {"ok": True}
 
 
 def test_check_ok_on_reversal_to_pre_t0_chosen(tmp_path, run_script):
@@ -366,3 +404,104 @@ def test_check_ok_when_post_hoc_change_is_later_reverted(tmp_path, run_script):
     result = run_script("decision_tool.py", "check", "--project-dir", str(project))
     assert result.returncode == 2
     assert json.loads(result.stdout)["decisions"] == ["d-0002"]
+
+
+def test_check_blocks_post_hoc_estimand_and_covariates(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    recorded = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "11",
+        "--level", "C",
+        "--field", "estimand",
+        "--chosen", "marginal_rr",
+        "--source", "user",
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    proc = run_script(DECISION, "check", "--project-dir", str(project))
+    assert proc.returncode == 2, proc.stdout
+    assert json.loads(proc.stdout)["ok"] is False
+    assert "d-0001" in json.loads(proc.stdout)["decisions"]
+
+
+def test_check_ok_for_post_t0_rounding_caption(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    for field, chosen in (("caption", "Table 1 footnote"), ("rounding", "3_decimal_places")):
+        recorded = run_script(
+            DECISION, "record",
+            "--project-dir", str(project),
+            "--step", "11",
+            "--level", "A",
+            "--field", field,
+            "--chosen", chosen,
+            "--source", "autonomous",
+        )
+        assert recorded.returncode == 0, recorded.stderr
+    proc = run_script(DECISION, "check", "--project-dir", str(project))
+    assert proc.returncode == 0, proc.stdout
+    assert json.loads(proc.stdout) == {"ok": True}
+
+
+def test_check_missing_decision_timestamp_fails_closed(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    (project / ".system" / "decisions.jsonl").write_text(
+        json.dumps({
+            "id": "d-0001",
+            "at": "",
+            "step": 11,
+            "level": "C",
+            "field": "time_zero",
+            "chosen": "admission",
+            "alternatives": [],
+            "rationale": "",
+            "impact": "",
+            "source": "user",
+            "artifact_ref": None,
+            "kind": "decision",
+        }, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    proc = run_script(DECISION, "check", "--project-dir", str(project))
+    assert proc.returncode == 2, proc.stdout
+    payload = json.loads(proc.stdout)
+    assert payload["ok"] is False
+    assert payload["reason"] == "decision_time_unknown"
+    assert payload["decisions"] == ["d-0001"]
+
+
+def test_record_appends_audit_without_rewriting_prior_bytes(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    first = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "5",
+        "--level", "C",
+        "--field", "comparator",
+        "--chosen", "usual_care",
+        "--source", "user",
+    )
+    assert first.returncode == 0, first.stderr
+    audit_path = project / ".system" / "audit.jsonl"
+    decisions_path = project / ".system" / "decisions.jsonl"
+    audit_before = audit_path.read_bytes()
+    decisions_before = decisions_path.read_bytes()
+    second = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "6",
+        "--level", "B",
+        "--field", "missingness",
+        "--chosen", "multiple_imputation",
+        "--source", "recommended_accepted",
+    )
+    assert second.returncode == 0, second.stderr
+    audit_after = audit_path.read_bytes()
+    decisions_after = decisions_path.read_bytes()
+    assert audit_after.startswith(audit_before)
+    assert decisions_after.startswith(decisions_before)
+    assert audit_after != audit_before
+    recorded = [event for event in _read_jsonl(audit_path) if event.get("event") == "DECISION_RECORDED"]
+    assert [event["details"]["decision_id"] for event in recorded] == ["d-0001", "d-0002"]

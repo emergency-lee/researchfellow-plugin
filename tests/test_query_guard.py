@@ -442,6 +442,25 @@ def test_unmasked_n1_cell_has_no_values():
     assert "values" not in raw["cells"][0]
 
 
+def test_schema_and_agg_privacy_not_relaxed_for_information_profile(run_script, fixtures_dir):
+    """Schema/aggregate views stay suppression-safe (no raw rows or singleton cells)."""
+    schema = _run(run_script, fixtures_dir, "queryguard_single.csv", "schema")
+    assert schema.returncode == 0, schema.stderr
+    schema_payload = _payload(schema)
+    assert schema_payload["suppressed"] is False
+    assert "n_rows" not in schema_payload["result"]
+    assert RAW_ROW_KEYS.isdisjoint(schema_payload.keys())
+    assert RAW_ROW_KEYS.isdisjoint(schema_payload["result"].keys())
+    _assert_no_leak(_blob(schema), SINGLE_SECRET, "64")
+
+    agg = _run(run_script, fixtures_dir, "queryguard_single.csv", "agg", "sex")
+    assert agg.returncode == 0, agg.stderr
+    agg_payload = _payload(agg)
+    assert agg_payload["suppressed"] is True
+    assert "result" not in agg_payload
+    _assert_no_leak(_blob(agg), SINGLE_SECRET, "64")
+
+
 def test_cli_nan_infinity_safe_json(run_script, tmp_path):
     path = tmp_path / "nonfinite.csv"
     path.write_text(

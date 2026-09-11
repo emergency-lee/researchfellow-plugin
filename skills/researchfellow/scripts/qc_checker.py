@@ -17,11 +17,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from binary_values import is_missing_value, parse_binary  # noqa: E402
 
 
 # guardrails.md — Missing primary exposure/outcome > 50% is a QC critical flag.
@@ -122,7 +126,7 @@ def check_temporal_order(records: list[dict]) -> dict:
     for rec in records:
         index_raw = rec.get("index_date")
         outcome_raw = rec.get("outcome_date")
-        if not index_raw or not outcome_raw:
+        if is_missing_value(index_raw) or is_missing_value(outcome_raw):
             continue
 
         index_date, index_err = _parse_date(index_raw)
@@ -211,7 +215,7 @@ def check_missing_data(
     required_set = set(required)
 
     for col in sorted(columns):
-        missing = sum(1 for rec in records if rec.get(col) is None or rec.get(col) == "")
+        missing = sum(1 for rec in records if is_missing_value(rec.get(col)))
         rate = missing / n if n > 0 else 0
         missing_rates[col] = {"missing": missing, "total": n, "rate": round(rate, 4)}
         if rate > 0.3:
@@ -246,18 +250,53 @@ def check_missing_data(
     }
 
 
+def _columns_present(records: list[dict]) -> set:
+    present: set = set()
+    for rec in records:
+        present.update(rec.keys())
+    return present
+
+
 def _find_id_field(records: list[dict]) -> Optional[str]:
+    present = _columns_present(records)
     for field in ("patient_id", "id", "subject_id", "record_id"):
-        if records[0].get(field) is not None:
+        if field in present:
             return field
     return None
 
 
 def _find_outcome_field(records: list[dict]) -> Optional[str]:
+    present = _columns_present(records)
     for field in DEFAULT_OUTCOME_COLUMNS:
-        if field in records[0]:
+        if field in present:
             return field
     return None
+
+
+def _find_exposure_field(records: list[dict]) -> Optional[str]:
+    present = _columns_present(records)
+    for field in DEFAULT_EXPOSURE_COLUMNS:
+        if field in present:
+            return field
+    return None
+
+
+def _binary_tally(records: list[dict], field: str) -> Dict[str, int]:
+    """Count 1 / 0 / missing / invalid via parse_binary. No raw values retained."""
+    tally = {"n_one": 0, "n_zero": 0, "n_missing": 0, "n_invalid": 0}
+    for rec in records:
+        try:
+            parsed = parse_binary(rec.get(field))
+        except ValueError:
+            tally["n_invalid"] += 1
+            continue
+        if parsed is None:
+            tally["n_missing"] += 1
+        elif parsed == 1:
+            tally["n_one"] += 1
+        else:
+            tally["n_zero"] += 1
+    return tally
 
 
 def check_duplicates(records: list[dict]) -> dict:
@@ -297,9 +336,14 @@ def check_duplicates(records: list[dict]) -> dict:
             by_id: Dict[Any, set] = defaultdict(set)
             for rec in records:
                 rid = rec.get(id_field)
-                if rid is None:
+                if is_missing_value(rid):
                     continue
-                by_id[rid].add(json.dumps(rec.get(outcome_field), default=str))
+                try:
+                    parsed = parse_binary(rec.get(outcome_field))
+                    outcome_key = parsed  # None / 0 / 1
+                except ValueError:
+                    outcome_key = "__invalid__"
+                by_id[rid].add(outcome_key)
             conflicting = sum(1 for outcomes in by_id.values() if len(outcomes) > 1)
 
     is_critical = conflicting > 0
@@ -334,11 +378,15 @@ def check_distributions(records: list[dict]) -> dict:
         values = []
         for rec in records:
             v = rec.get(col)
-            if v is not None and v != "":
-                try:
-                    values.append(float(v))
-                except (ValueError, TypeError):
-                    continue
+            if is_missing_value(v):
+                continue
+            try:
+                num = float(v)
+            except (ValueError, TypeError):
+                continue
+            if not math.isfinite(num):
+                continue
+            values.append(num)
 
         if len(values) < 10:
             continue
@@ -375,24 +423,36 @@ def check_distributions(records: list[dict]) -> dict:
 
 
 def check_event_counts(records: list[dict]) -> dict:
-    """Check if event counts are sufficient for analysis."""
+    """Check if event counts are sufficient for analysis.
+
+    Events are decoded with parse_binary. Missing sentinels are not events.
+    Invalid tokens are a critical coding flag and are not counted as events.
+    The <5 event operational critical flag is preserved.
+    """
     if not records:
         return {"check": "event_counts", "severity": "pass", "critical": False}
 
-    event_field = None
-    for field in ["event", "outcome", "outcome_event"]:
-        if records[0].get(field) is not None:
-            event_field = field
-            break
-
+    event_field = _find_outcome_field(records)
     if event_field is None:
-        return {"check": "event_counts", "severity": "info", "message": "No event column found", "critical": False}
+        return {
+            "check": "event_counts",
+            "severity": "info",
+            "message": "No event column found",
+            "critical": False,
+            "events": None,
+            "n_missing": None,
+            "n_invalid": None,
+        }
 
-    events = sum(1 for rec in records if rec.get(event_field) in (1, True, "1", "yes", "Yes"))
+    tally = _binary_tally(records, event_field)
+    events = tally["n_one"]
     total = len(records)
 
     warnings = []
-    is_critical = events < 5
+    # Operational policy (guardrails.md): event count < 5 is a QC critical flag.
+    is_critical = events < 5 or tally["n_invalid"] > 0
+    if tally["n_invalid"] > 0:
+        warnings.append("invalid binary coding in event field (value not echoed)")
     if events < 10:
         warnings.append(f"Very low event count ({events}). Consider simpler models.")
     if total > 0 and events / total < 0.01:
@@ -410,10 +470,45 @@ def check_event_counts(records: list[dict]) -> dict:
         "event_field": event_field,
         "total": total,
         "events": events,
+        "n_non_event": tally["n_zero"],
+        "n_missing": tally["n_missing"],
+        "n_invalid": tally["n_invalid"],
         "event_rate": round(events / total, 4) if total > 0 else 0,
         "warnings": warnings,
         "severity": severity,
         "critical": is_critical,
+    }
+
+
+def check_binary_coding(records: list[dict]) -> dict:
+    """Critical flag for unknown tokens in primary binary exposure/outcome."""
+    if not records:
+        return {
+            "check": "binary_coding",
+            "invalid": 0,
+            "fields": [],
+            "severity": "pass",
+            "critical": False,
+        }
+
+    fields = [f for f in (_find_exposure_field(records), _find_outcome_field(records)) if f]
+    invalid = 0
+    invalid_fields: List[str] = []
+    for field in fields:
+        tally = _binary_tally(records, field)
+        if tally["n_invalid"]:
+            invalid += tally["n_invalid"]
+            invalid_fields.append(field)
+
+    is_critical = invalid > 0
+    return {
+        "check": "binary_coding",
+        "invalid": invalid,
+        "fields": fields,
+        "invalid_fields": invalid_fields,
+        "severity": "critical" if is_critical else "pass",
+        "critical": is_critical,
+        "message": "invalid binary coding in exposure/outcome (value not echoed)" if is_critical else "",
     }
 
 
@@ -438,6 +533,7 @@ def run_qc(data_path: str, required_fields: Optional[Sequence[str]] = None) -> d
         check_duplicates(records),
         check_distributions(records),
         check_event_counts(records),
+        check_binary_coding(records),
     ]
 
     has_critical = any(c.get("critical") for c in checks)

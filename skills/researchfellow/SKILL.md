@@ -340,7 +340,11 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py can-en
 - `validate` (exit 1 = violations) and `gate-check --for real-analysis` (exit 2 = blocked)
   round out the surface.
 
-Scripts always run as `python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/<name>.py`.
+The examples use `python3`; when `~/.researchfellow/venv/bin/python` exists, use that
+interpreter for every script instead. Check it with `env_check.py` before analysis.
+For R execution, pass `R_LIBS_USER=~/.researchfellow/r-library` as a command-local
+environment setting (expand the path). Setup uses `scripts/setup_runtime.py --python
+<compatible-python> --r-library <user-library>`; it never creates consent or approves gates.
 
 ---
 
@@ -350,8 +354,9 @@ Scripts always run as `python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scrip
 the cohort-information reference and the selected method pack. Record the scientific
 specification/assessment in `research/06_sap/`; at Step 10 prepare an executable
 `research/10_analysis/analysis-plan.json` only where the interface can represent it.
-`analysis_plan` is not fully tracked in the current DAG: apply the knowledge harness's
-manual dependency overlay, not a claim of automatic registration/invalidation.
+Register `analysis_plan` and the linked `knowledge_assessment`; run `state_tool.py cascade`
+when they change and apply its invalidations with an audit entry. The judge is read-only,
+so do not claim state was updated merely because it returned a proposed cascade.
 
 Read `references/execution-support.md` before using an analysis path. The plan emitter can
 produce a **candidate** R script; generating it does not verify its statistical behavior:
@@ -361,11 +366,14 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/analysis_runner.py \
   --mode plan --project-dir research --plan-path research/10_analysis/analysis-plan.json [--data-path <extract>]
 ```
 
-The emitted `analysis/scripts/analysis.R` remains draft even if its header calls it
-authoritative. Some choices are ignored or incomplete. `--mode real` gives a Python
-preview that does not fully consume the SAP; do not promote it to an adjusted analysis.
-Count-only 2×2 estimates have narrow CI support and no p-value. Validate the exact selected
-configuration and verified run before creating manuscript-ready results.
+The emitted R script remains a candidate, not execution evidence. In plugin 0.5.0,
+`--mode real --plan-path <plan>` and rehearsal consume the declared plan through the same
+validated configuration interface. Unknown/unsupported combinations fail explicitly.
+Python core and R binary standardization/weighting/AIPW paths have different support
+boundaries: consult execution-support.md. Real runs require the existing three gates,
+clean QC and an eligible plan; success must carry `execution_status=complete`, provenance
+and numeric `result_cells`. Count-only estimates remain crude, with no p-value.
+Exact numerical test success is not a claim of general interval coverage or suitability.
 
 **At the manuscript step (11/12)**, screen reporting-guideline coverage:
 
@@ -375,8 +383,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/checklist_map.py \
 ```
 
 Design → guideline: cohort/case-control/cross-sectional → STROBE (+ RECORD for routine
-data); prediction → current TRIPOD+AI. Bundled JSON is a selected legacy screen, not the
-full official checklist. Surface `required_missing` and inspect actual substantive coverage;
+data); prediction → current TRIPOD+AI. Bundled JSON contains machine-screen mappings,
+not official compliance certification. Surface `required_missing` and inspect substantive coverage;
 keyword hits do not prove completeness. Read `references/reporting-and-interpretation.md`
 for source-cell verification, Methods, tables/figures and Discussion/limitations.
 For manuscript **voice**, match the target journal via

@@ -324,20 +324,22 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py gate-c
    exact implementation support. Verify actual formula/coding/adjustment, variance and
    diagnostics against the SAP. Unsupported combinations need implementation/validation
    or an explicitly agreed estimand-compatible alternative; never silent substitution.
-2. The existing Python preview command below imports the same gate-check function (FR-G4),
-   but it does **not** execute the full SAP. Use only within its verified narrow scope:
+2. Use the selected runtime interpreter and a saved, validated executable plan. The runner
+   imports the same gate-check function (FR-G4) and rejects unsupported combinations:
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/analysis_runner.py \
-       --mode real --project-dir research --data-path <path>
+       --mode real --project-dir research --data-path <path> \
+       --plan-path research/10_analysis/analysis-plan.json
    ```
-3. A custom/validated R path must also honor the existing gate checks before real fitting.
-   Apply execution-support.md promotion criteria and retain the actual run/config/logs.
+3. R plans use `engine=r` through this same runner, with the scoped R library. Custom R
+   work must also honor the gate checks before real fitting. Apply execution-support.md
+   promotion criteria and retain actual run/config/environment/diagnostics.
 4. Report only verified effect sizes and supported intervals/p-values. Reconcile N/events,
    inspect diagnostics and apply prespecified fallback/amendments; label prespecified vs
    exploratory. Bind result cells to claims using the result-claim template.
 
 **Output:** `real_results` → `research/10_analysis/real_results/`, valid only with verified
-execution evidence. Preview/generated-code existence does not fulfill that meaning.
+execution evidence and completed result contract. Generated-code existence does not suffice.
 
 **Gate:** `gate.results` (soft) — pre-specified vs exploratory labeled, estimates plausible.
 

@@ -1,60 +1,92 @@
 # Executable support and promotion criteria
 
-Knowledge breadth is not executable breadth. This is a source-audit snapshot of plugin
-`826be0df3a557207ff13c6985424840146ca50b9` and MCP `36ea7af`, reviewed 2026-09-11.
-Reassess a row only when its implementation/dependencies change or contrary evidence appears.
-The knowledge-harness update changes instructions/templates, **not these runtimes**.
+Knowledge breadth is not executable breadth. Plugin 0.5.0 adds plan-driven execution,
+local R fitting, result-cell bindings and dependency tracking; MCP 0.4.0 supplies
+aggregate-informed recommendations. Read this map once per relevant implementation
+version. Reassess changed paths or contrary evidence, not the entire research workflow.
 
-## Current support map
+## Release support map
 
-| Surface | Observed support | Boundary the host must enforce |
+All rows require a scientifically appropriate design and diagnostics. "Tested" describes
+specific software contracts and reference cases, not blanket statistical validity,
+confidence-interval coverage or journal acceptance.
+
+| Surface | Implemented path | Limits |
 |---|---|---|
-| `analysis_runner.py` count-only 2×2 | Unadjusted RR/OR and log/Woolf-type CIs; zero-cell/availability flags; no p-value | Narrow available path, not an adjusted analysis or proof that sparse-sample Wald inference is adequate. Validate input coding, sampling/independence and formula suitability. |
-| Individual Python logistic/Cox/time-varying Cox helpers | Fitting helpers exist when dependencies are present | `--mode real` does not consume the full SAP plan; logistic dispatch omits requested covariates and Cox can include extra columns. Treat preview as draft; do not label adjusted per SAP without verifying the actual path. |
-| R plan emitter | Generates candidate code for selected names | Generated code is draft, even if its header says `AUTHORITATIVE`. No validated R execution/result-ingestion path is established by generation alone. |
-| R `gcomp` / `doubly_robust` | Incomplete/misleading branches | Unadjusted GLM is not standardization; IPTW plus exposure-only GLM is not AIPW/TMLE. Do not use these branches as implementations of their labels. |
-| R MICE / weighted Fine–Gray / matching combinations | Requested choices are not fully honored | MICE does not alter emitted analysis; Fine–Gray branch can ignore calculated weights; matching target/variance need correction. Unsupported as planned combinations. |
-| Sensitivity and unknown methods | Comments/TODOs rather than executed estimators in affected branches | No E-value, sensitivity or advanced method result can be claimed from these comments. |
-| Synthetic runner | Random aggregate demonstration | Not a test that the chosen SAP, confounding adjustment or advanced estimator executes correctly. |
-| QC/binary count conversion | Limited screens; known NaN/truthiness gaps | Supplement with schema-specific local checks; NaN or string `no` must not become an event. Never expose rows to the host to work around the guard. |
-| Remote methodology advisor | Coarse rule suggestions | Known outcome-type and information/strategy blind spots. Use as critique input, not an authoritative selector; apply local knowledge rules. |
-| `claim_map.py` | Recognizes anchors/mentions | Table mention can yield `verified` without numerical cell evidence. Verify actual source values before accepting claims. |
-| `checklist_map.py` / bundled JSON | Keyword screen and selected legacy items | A keyword/heading does not establish content; TRIPOD legacy screen is not TRIPOD+AI. Use official full checklist manually. |
-| State/decision scripts | Existing hard gates and partial change checking | `analysis_plan` dependencies and all post-result changes are not automatically tracked. Check `ok`, not only exit code; use the documented manual overlay. |
+| Aggregate 2×2 | Crude OR/RR and log-scale intervals | No adjustment or p-value; no RD/HR substitution. Sparse/zero-cell limitations are explicit. Individual independence and sampling remain to be justified. |
+| Python individual data | Explicit logistic OR, linear mean contrast, robust Poisson RR, ordinary Cox HR | Exact declared covariates only; no implicit extra columns. Supported numeric coding/functional forms and variance are restricted by the plan validator. Repeated IDs are not an iid sample. Cox is not an absolute-risk estimator; PH/censoring suitability still needs assessment. |
+| R binary logistic | Conditional OR; model-based Wald or HC0 sandwich | No ATE interpretation of a conditional OR. Finite converged fit required; no automatic Firth correction. |
+| R standardization | Logistic g-computation, RD/RR over the analytic cohort (ATE target) | Predicts both exposure strategies; model specification, identification and full-horizon outcome observability remain study requirements. |
+| R weighting | IPTW Hájek RD/RR for ATE; overlap-weighted RD/RR for overlap population | No automatic matching/truncation. Positivity, armwise ESS and actual balance must be reviewed; overlap is not the original-population ATE. |
+| R doubly robust | AIPW RD/RR for ATE, with augmentation | Not TMLE. Double robustness is conditional on identification and at least one correct nuisance model, not a guarantee of finite-sample performance. |
+| R marginal uncertainty | iid percentile bootstrap, refitting nuisance models in each resample | Production minimum/default 2,000; any non-estimable resample blocks this release's interval. Report seed, attempted/valid/failed repetitions and check tail stability. No clustered bootstrap, MI pooling or universal coverage claim. Low-rep test mode is prohibited for real results. |
+| Missingness | Explicit error or complete-case path, with original/analyzed/excluded N | Complete-case analysis changes the analytic population and may bias estimates; no implicit MICE. |
+| QC/profile | Strict binary parser; group events/non-events, independent-N information, candidate df, clusters, follow-up and ESS | Row counts are not independent participants. Candidate df assumes stated coding; profile diagnostics do not automatically establish model adequacy. Query/disclosure safeguards remain mandatory. |
+| MCP advisor | Uses aggregate cohort information and target to return a recommendation, alternatives, constraints and diagnostics | Scientific advice only; local support is `requires_local_validation`. Sparse information includes non-events for binary outcomes. A horizon beyond median follow-up alone is not proof of no support. |
+| Result/claim binding | Completed real-mode run, source cells, run/plan/data/code hashes, exact numerical rendering | Table mention alone is not verification. Hashes check consistency, not authenticity; numeric agreement does not establish causal support, disclosure safety or correct science. |
+| Checklists | Expanded STROBE/RECORD and TRIPOD+AI item mappings with section-aware screens | Machine paraphrases/keyword availability, not full official compliance certification. Inspect substantive content and current journal requirements. |
+| State/decision | Registered `analysis_plan`/`knowledge_assessment`, downstream invalidation, result provenance checks and post-result amendment checks | Host applies the read-only judge's proposed state changes and records audit. Missing/unresolvable provenance is not verified. Historical/imported results remain separately identified, not silently upgraded. |
 
-The audit's passing unit suites demonstrate their tested contracts, not publication-ready
-analysis. Nothing in this table warrants presenting every advanced method as implemented.
+### Explicitly outside this executable release
 
-## To promote an exact configuration from draft to validated
+MICE/multiple-imputation pooling; matching; Firth/exact regression; conditional logistic;
+GEE/mixed models and few-cluster inference; time-varying Cox/MSM; competing-risk
+Fine–Gray/cause-specific/CIF or RMST combinations; TMLE; longitudinal g-methods;
+instrumental variables, regression discontinuity, difference-in-differences/interrupted
+time series; mediation; Bayesian/hierarchical/joint/multistate models; prediction
+training/calibration/validation pipelines; diagnostic-accuracy and evidence-synthesis
+engines; automated sensitivity/E-values and multiplicity procedures.
 
-Before generating manuscript-ready results from a new or corrected implementation:
+The knowledge packs can guide their selection and specification. Running them requires
+additional implementation and exact-combination validation. Do not silently replace
+their estimand with an available method or present emitted candidate code as results.
+Table/figure and Methods/Discussion guidance is a host contract; this release does not
+add a universally validated publication-graphics or manuscript generator.
 
-1. Match the specification to the actual formula, coding, covariates/df, estimand,
-   weighting/matching, missingness, dependence, censoring and variance. Reject ignored
-   options, implicit extra predictors and placeholders; package presence is insufficient.
-2. Execute an appropriate non-PHI reference case with an independently calculable or
-   trusted reference result. Test features that distinguish the claimed estimator:
-   adjustment changes under confounding; standardization actually predicts both strategies;
-   AIPW includes augmentation; weights affect the weighted estimator; MI changes execution.
-3. Exercise relevant failure cases (separation, unsupported categories, zero cells,
-   missingness, insufficient clusters/support, no events, PH violation where relevant).
-   Fail visibly or return declared unavailability, not plausible-looking substitute numbers.
-4. Validate uncertainty and dependency structure, not only coefficients. Complex new
-   estimators/combinations may need simulation assessing bias, coverage and Monte Carlo
-   error across justified scenarios; a single successful fit is not enough.
-5. Keep script/config identity, package versions, seeds where used, logs and diagnostic
-   summaries. For the real run, enforce existing gate checks, use the same validated path,
-   verify completion and reconcile N/events/exclusions with QC.
-6. Bind actual output cells to claims and mark `real_results` valid only after this evidence
-   exists. Imported results need corresponding provenance, not just user-provided numbers.
+## Local runtime and execution
 
-Do not bypass the real-data gates by executing a custom R script outside the runner:
-the host must run the existing `gate-check --for real-analysis` and the relevant state/decision
-checks before any real fit. Custom code/result integration is additional implementation
-work within an authorized analysis task, not an excuse to auto-approve gates.
+Use `~/.researchfellow/venv/bin/python` when installed. A compatible Python 3.10–3.13
+can create that environment via `scripts/setup_runtime.py --python <interpreter>`;
+`--r-library ~/.researchfellow/r-library` installs listed R packages into a user-local
+library. Pass `R_LIBS_USER` explicitly for R runs. Never install into global Python,
+modify R startup files, or infer telemetry consent from installing dependencies.
 
-If unsupported now: finish the scientific plan, empty outputs and validation specification;
-offer implementation/validation or an estimand-compatible available alternative. Explain
-the limitation once. Never silently substitute the preview, fabricate output or mark an
-unfinished analysis complete. Advance independent manuscript structure/literature work
-without implying validated Results exist.
+Run `env_check.py` using the selected interpreter. Dependency readiness is not gate
+approval or validation of every method. Preserve package versions in each run.
+Before real execution, record the selected plan at
+`research/10_analysis/analysis-plan.json`, check decisions and the three existing hard
+gates, and run `analysis_runner.py --mode real --project-dir research --data-path <local>
+--plan-path research/10_analysis/analysis-plan.json`. Rehearsal uses the same plan-driven
+fit but writes only watermarked rehearsal artifacts.
+
+Successful results carry `execution_status=complete`, `analysis_spec`, `provenance`
+and `result_cells`. Plan/data hashes are raw file SHA-256; the result hash is canonical
+JSON excluding its own hash field; code hash covers actual implementation files.
+Local source paths are provenance for local checking, not permission to transmit paths
+or data remotely. Automatic state binding requires the source file inside the research
+project tree; use the authorized material-intake path, or report external provenance as
+not checked rather than verified. Preserve prior valid output on a failed run; never
+call it a new run.
+
+## To promote an exact configuration
+
+1. Match actual coding, formula/df, target, missingness, dependence, censoring and
+   uncertainty to the scientific specification. Unknown/ignored options are failures.
+2. Execute disclosure-safe reference cases with independent expected answers.
+   Verify the feature claimed: adjustment, counterfactual predictions, augmentation,
+   weighting or pooling, not merely successful package invocation.
+3. Exercise relevant non-estimable and failure cases: separation, zero cells, missingness,
+   inadequate support, repeated IDs, convergence and unsupported options. No plausible
+   substitute estimates on failure.
+4. Verify uncertainty and dependence, not coefficients alone. New high-risk combinations
+   need justified simulation of bias, interval coverage and Monte Carlo error.
+   A single null-effect reference case does not establish those properties.
+5. Retain code/config/environment/run identity, diagnostics and exclusion accounting;
+   reconcile analysis population with QC and assess assumptions not automatically tested.
+6. Bind actual cells to affected claims; verify rendered tables/graphs and Methods.
+   Recompute only dependent outputs after a change, preserving unaffected decisions.
+
+Custom analyses still require the existing gate/decision checks before real fitting.
+If a route is unsupported, finish its scientific plan and empty outputs, explain the
+boundary once, and offer implementation/validation or a justified alternative. Continue
+independent literature/manuscript structure work without fabricating verified Results.

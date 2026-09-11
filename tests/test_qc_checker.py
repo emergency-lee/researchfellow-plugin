@@ -12,6 +12,7 @@ import pytest
 
 from qc_checker import (
     MISSING_CRITICAL_RATE,
+    check_binary_coding,
     check_duplicates,
     check_event_counts,
     check_missing_data,
@@ -139,6 +140,85 @@ def test_event_counts_critical_severity_matches_flag():
 # ---------------------------------------------------------------------------
 # run_qc integration — has_critical aggregates check flags
 # ---------------------------------------------------------------------------
+
+def test_missing_numeric_nan_counts_as_missing():
+    records = [{"exposed": float("nan"), "event": 1} for _ in range(10)]
+    result = check_missing_data(records)
+    assert result["critical"] is True
+    assert "exposed" in result["critical_missing_columns"]
+    assert result["columns"]["exposed"]["missing"] == 10
+
+
+def test_missing_pandas_na_counts_as_missing():
+    pd = pytest.importorskip("pandas")
+    records = [{"exposed": pd.NA, "event": 1} for _ in range(10)]
+    result = check_missing_data(records)
+    assert result["critical"] is True
+    assert result["columns"]["exposed"]["missing"] == 10
+
+
+def test_event_counts_no_yes_nan_zero_one():
+    records = [{"event": v} for v in ["no", "yes", float("nan"), 0, 1]]
+    result = check_event_counts(records)
+    assert result["events"] == 2
+    assert result["n_non_event"] == 2
+    assert result["n_missing"] == 1
+    assert result["n_invalid"] == 0
+    # Operational <5 event flag is intentional and preserved.
+    assert result["critical"] is True
+    assert result["severity"] == "critical"
+
+
+def test_event_string_no_is_not_an_event():
+    records = [{"event": "no"}] * 20 + [{"event": "yes"}] * 20
+    result = check_event_counts(records)
+    assert result["events"] == 20
+    assert result["n_non_event"] == 20
+    assert result["critical"] is False
+
+
+def test_invalid_binary_is_critical_without_echoing_token():
+    records = [{"event": "maybe"}, {"event": 0}, {"event": 1}] * 5
+    result = check_event_counts(records)
+    assert result["n_invalid"] == 5
+    assert result["events"] == 5
+    assert result["critical"] is True
+    dumped = json.dumps(result)
+    assert "maybe" not in dumped
+    coding = check_binary_coding(records)
+    assert coding["critical"] is True
+    assert "maybe" not in json.dumps(coding)
+
+
+def test_zero_is_preserved_not_missing_or_event():
+    records = [{"exposed": 0, "event": 0} for _ in range(10)]
+    missing = check_missing_data(records)
+    assert missing["critical"] is False
+    assert missing["columns"]["exposed"]["missing"] == 0
+    events = check_event_counts(records)
+    assert events["events"] == 0
+    assert events["n_non_event"] == 10
+    # <5 events remains a critical operational flag.
+    assert events["critical"] is True
+
+
+def test_absent_outcome_column_is_not_zero_events():
+    records = [{"exposed": 1}, {"exposed": 0}]
+    result = check_event_counts(records)
+    assert result["events"] is None
+    assert result["critical"] is False
+    assert result["severity"] == "info"
+
+
+def test_duplicate_yes_versus_one_is_not_conflict():
+    records = [
+        {"patient_id": "P1", "event": 1},
+        {"patient_id": "P1", "event": "yes"},
+    ]
+    result = check_duplicates(records)
+    assert result["critical"] is False
+    assert result.get("conflicting_outcomes", 0) == 0
+
 
 def test_run_qc_has_critical_from_conflicting_outcomes(tmp_path):
     data = [

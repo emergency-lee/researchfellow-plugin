@@ -77,11 +77,11 @@ using the same review convention as the module-constant tables in this document.
 | 3 | `03_evidence_table/` | evidence_table |
 | 4 | `04_variables/` | variables |
 | 5 | `05_protocol/` | protocol |
-| 6 | `06_sap/` | sap |
+| 6 | `06_sap/` | sap, knowledge_assessment |
 | 7 | `07_shells/` | shells (`07_shells/shells/`) |
 | 8 | `08_dry_run/` | synthetic_results (`08_dry_run/synthetic_results/`) |
 | 9 | `09_data_qc/` | extraction_plan, qc_report |
-| 10 | `10_analysis/` | real_results (`10_analysis/real_results/`) |
+| 10 | `10_analysis/` | analysis_plan, real_results (`10_analysis/real_results/`) |
 | 11 | `11_manuscript/` | manuscript, checklist |
 | 12 | `12_submission/` | submission_package (`12_submission/submission_package/`) |
 | 13 | `13_revision/` | revision (`13_revision/`) |
@@ -96,10 +96,12 @@ Registry-path mirror (also `rf_paths.ARTIFACT_DIRS`):
 | `variables` | `04_variables/` |
 | `protocol` | `05_protocol/` |
 | `sap` | `06_sap/` |
+| `knowledge_assessment` | `06_sap/` |
 | `shells` | `07_shells/shells/` |
 | `synthetic_results` | `08_dry_run/synthetic_results/` |
 | `extraction_plan` | `09_data_qc/` |
 | `qc_report` | `09_data_qc/` |
+| `analysis_plan` | `10_analysis/` |
 | `real_results` | `10_analysis/real_results/` |
 | `manuscript` | `11_manuscript/` |
 | `checklist` | `11_manuscript/` |
@@ -122,12 +124,12 @@ lazily migrated only after the P3 announcement and P4 confirmation in `SKILL.md`
 | 3 | idea[req], literature[rec] | — | evidence_table |
 | 4 | idea[req], evidence_table[rec] | novelty(soft) | variables |
 | 5 | idea[req], variables[req], evidence_table[rec] | endpoint(soft) | protocol |
-| 6 | protocol[req], variables[req] | — | sap |
+| 6 | protocol[req], variables[req] | — | sap, knowledge_assessment |
 | 7 | sap[req] | — | shells |
 | 8 | sap[req], variables[req], shells[rec] | — | synthetic_results |
 | 9 | protocol[req], variables[req] | **feasibility(hard), protocol(hard)** | extraction_plan, qc_report |
-| 10 | sap[req], qc_report[req] | **qc(hard)** (+ step-9 hard 2 stay approved) | real_results |
-| 11 | real_results[req], protocol[req], sap[req], evidence_table[rec] | results(soft) | manuscript, checklist |
+| 10 | sap[req], qc_report[req], knowledge_assessment[rec] | **qc(hard)** (+ step-9 hard 2 stay approved) | analysis_plan, real_results |
+| 11 | real_results[req], protocol[req], sap[req], evidence_table[rec], analysis_plan[rec] | results(soft) | manuscript, checklist |
 | 12 | manuscript[req], checklist[req] | manuscript(soft) | submission_package |
 | 13 | manuscript[req] + reviewer_comments material | — | 13_revision/round-N/ (loops) |
 
@@ -163,19 +165,28 @@ Procedure:
 ## Invalidation cascade (FR-W8)
 
 Static adjacency list — **identical here and in `state_tool.py` `INVALIDATION_ADJACENCY`**.
-Only these seven artifacts are cascade sources; other artifacts are leaves or feed only
+Only these nine artifacts are cascade sources; other artifacts are leaves or feed only
 `[rec]` edges (handled by LLM conversation, not deterministic cascade).
+`knowledge_assessment` and `analysis_plan` invalidate analysis and scientific
+downstream. Caption/rounding cosmetics are not cascade sources — do not bump
+`version` for those edits.
 
 ```
-idea         → literature, evidence_table, variables, protocol, sap, shells,
-               synthetic_results, extraction_plan, qc_report, real_results,
-               manuscript, checklist, submission_package, revision   (all downstream)
-variables    → protocol, sap, shells, synthetic_results, extraction_plan, qc_report,
+idea         → literature, evidence_table, variables, protocol, sap,
+               knowledge_assessment, shells, synthetic_results, extraction_plan,
+               qc_report, analysis_plan, real_results, manuscript, checklist,
+               submission_package, revision   (all downstream)
+variables    → protocol, sap, knowledge_assessment, shells, synthetic_results,
+               extraction_plan, qc_report, analysis_plan, real_results,
+               manuscript, checklist, submission_package, revision
+protocol     → sap, knowledge_assessment, shells, synthetic_results,
+               extraction_plan, qc_report, analysis_plan, real_results,
+               manuscript, checklist, submission_package, revision
+sap          → knowledge_assessment, shells, synthetic_results, analysis_plan,
                real_results, manuscript, checklist, submission_package, revision
-protocol     → sap, shells, synthetic_results, extraction_plan, qc_report,
-               real_results, manuscript, checklist, submission_package, revision
-sap          → shells, synthetic_results, real_results, manuscript, checklist,
+knowledge_assessment → analysis_plan, real_results, manuscript, checklist,
                submission_package, revision
+analysis_plan → real_results, manuscript, checklist, submission_package, revision
 qc_report    → real_results, manuscript, checklist, submission_package, revision
 real_results → manuscript, checklist, submission_package, revision
 manuscript   → checklist, submission_package, revision
@@ -292,10 +303,24 @@ Read-only judge, stdlib only, never writes.
 state_tool.py validate   --project-dir research/            # exit 0 / 1 ; {schema, violations[]}
 state_tool.py can-enter  --project-dir research/ --step N   # exit 0 / 2 ; {allowed, missing_artifacts, draft_artifacts, missing_hard_gates, warnings}
 state_tool.py gate-check --project-dir research/ --for real-analysis  # exit 0 / 2 ; {ok, missing}
-state_tool.py cascade    --project-dir research/ --changed <artifact>  # exit 0   ; {invalidate_artifacts, reset_steps, reset_gates}
+state_tool.py cascade    --project-dir research/ --changed <artifact>  # exit 0   ; {action:invalidate, invalidate_artifacts, reset_steps, reset_gates, writes:false}
 ```
 
 - Works on both v2 and v1 state.json (v1 interpreted through the mapping tables above).
+- `knowledge_assessment` lives at `06_sap/knowledge-assessment.md`; `analysis_plan` at
+  `10_analysis/analysis-plan.json`. Both are registered. Neither is a hard `[req]` for
+  Step 10, so an imported historical project without a plan still enters real analysis.
+  Legacy `real_results` are only the historical `source=real` aggregate-only shape or an
+  explicit imported/unverified file — `{}`, synthetic, rehearsal, and partial new-contract
+  payloads are not legacy. New-contract `results.json` requires the complete envelope
+  (`source=real`, `execution_status=complete`, finite primary `result_cells`,
+  `run_id`/`data_sha256`/`plan_sha256`/`code_sha256`, `results_sha256`, `analysis_spec`).
+  Plan/data hashes are raw file `sha256_file`; a basename `data_path` that does not
+  resolve locally is `data_not_checked` and is not promoted. In-memory default specs
+  without a plan file are explicit non-plan-bound, not a missing-plan failure. Stale
+  results block downstream claims (Step 11+), not a fresh real run (Step 10 /
+  `gate-check`). The judge never writes; `cascade` returns the invalidation action.
+  Schema support remains v1 (lazy) / v2 / v3 only.
 - `analysis_runner.py --mode real` imports the **same** `check_real_data_gates(state)`
   function, so an LLM that ignores instructions is still physically blocked (FR-G4).
 - Workflow: **`can-enter` before entering a step; after any upstream re-run apply

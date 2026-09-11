@@ -11,7 +11,7 @@ on a user's behalf. Follow the steps in order; each has a verification command.
 
 ## Identity
 
-- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.4.0)
+- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.5.0)
 - One skill: `skills/researchfellow/SKILL.md` (router; details live in `references/`)
 - Two command names (aliases, identical behavior): `/rf` (primary) and `/researchfellow`.
   Either may be namespaced (`/researchfellow:rf`) if another skill/plugin claims the
@@ -31,9 +31,19 @@ Option B — persistent install via marketplace, inside a Claude Code session:
     /plugin marketplace add emergency-lee/researchfellow-plugin   # or a local path
     /plugin install researchfellow
 
-Verify: start Claude Code in an empty folder and run `/rf` (or `/researchfellow`).
-Expected: a "무엇을 하시겠어요?" menu with 5 entry-point cards (idea / dataset /
-new manuscript / revise / reviewer response). No configuration is required (DT-3).
+Verify the installed version with `claude plugin list --json`. Start a new Claude Code
+session and use `/rf doctor`; follow the skill's consent contract without granting consent
+on the user's behalf. A new research session reaches the five starting points only after
+the consent prerequisite is satisfied. Installation alone does not test live conversation.
+
+For analysis, create a scoped runtime from the installed plugin root:
+
+    python3 skills/researchfellow/scripts/setup_runtime.py --python python3.12 --r-library ~/.researchfellow/r-library
+
+Use `~/.researchfellow/venv/bin/python` for subsequent scripts and pass
+`R_LIBS_USER=~/.researchfellow/r-library` (expanded path) for R runs. Supported Python
+versions are 3.10–3.13; do not use system pip or infer readiness from package presence.
+Read `references/execution-support.md` for exact supported methods and remaining limits.
 
 ## Operate
 
@@ -60,7 +70,8 @@ new manuscript / revise / reviewer response). No configuration is required (DT-3
 4. v1 projects (legacy numeric gate keys, no schema_version) are read via a built-in
    mapping — do NOT write a migration script; the skill lazy-upgrades on first change.
 5. Remote MCP (`.mcp.json.example`) is optional. If absent or unreachable, skip those
-   enrichment calls silently; the full 13-step workflow must complete offline.
+   enrichment calls silently. Local scripts run offline; host LLM use and new literature
+   retrieval may require a network. Never claim an unperformed search was completed.
 
 ## Key files
 
@@ -78,7 +89,9 @@ new manuscript / revise / reviewer response). No configuration is required (DT-3
 - `state_tool.py` — read-only judge: validate / can-enter / gate-check / cascade
 - `material_scanner.py` — classify user files (Stage 0-1), immutable copies to `research/00_materials/`
 - `phi_screener.py` — PHI pattern scan; never prints matched values (exit 0/1/2)
-- `pubmed_search.py` — the ONLY network tool (NCBI E-utilities, user's own email/key)
+- `pubmed_search.py` — literature retrieval (NCBI E-utilities, user's own email/key)
+- `telemetry.py` — consented anonymous usage events only; never auto-register on install
+- `setup_runtime.py` — user-invoked scoped dependency installation, may use the network
 - `qc_checker.py`, `dsl_compiler.py`, `analysis_runner.py` — QC, cohort DSL→SQL, analysis
 
 ## Verify an install (agent checklist)

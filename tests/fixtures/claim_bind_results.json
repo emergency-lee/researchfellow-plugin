@@ -1,0 +1,40 @@
+{
+  "provenance": {
+    "run_id": "run-test-001",
+    "data_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "plan_sha256": "3be3f7bb7c95546c33be81ddbc2080aac474f22e7b1e9c0a9146607a609e1872",
+    "code_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "software": {
+      "python": "3.12.9"
+    },
+    "source": "real"
+  },
+  "analysis_spec": {
+    "model": "cox",
+    "confounding": "iptw"
+  },
+  "execution_status": "complete",
+  "result_cells": {
+    "primary_estimate": {
+      "value": 0.72,
+      "unit": "HR",
+      "label": "IPTW-adjusted HR"
+    },
+    "primary_ci_lower": {
+      "value": 0.61,
+      "unit": "HR",
+      "label": "95% CI lower"
+    },
+    "primary_ci_upper": {
+      "value": 0.85,
+      "unit": "HR",
+      "label": "95% CI upper"
+    },
+    "n_total": {
+      "value": 4200,
+      "unit": "persons",
+      "label": "analysis N"
+    }
+  },
+  "results_sha256": "e464efa35f475df4a959bf48f00b793920fe33e68bb2b12d8a06370a155fcd55"
+}

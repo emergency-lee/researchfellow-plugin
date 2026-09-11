@@ -17,6 +17,7 @@ import math
 import os
 import random
 import sys
+import tempfile
 import warnings
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -24,6 +25,17 @@ from typing import Any, Dict, List, Optional
 # Real-data gate check shares the SAME function state_tool.py uses, so an LLM
 # cannot bypass the gate by editing prose (FR-G4 last line of defense).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from analysis_contract import (
+    AnalysisContractError,
+    counts_from_individual,
+    default_legacy_spec,
+    emit_script_via_backend_or_none,
+    execute_analysis,
+    load_plan,
+    plan_enables_test_mode,
+    validate_aggregate_counts,
+    validate_plan,
+)
 try:
     from state_tool import check_real_data_gates, detect_schema
     from rf_paths import (
@@ -193,7 +205,16 @@ def fit_glm_individual(
     }
 
 
-def fit_cox(survival_records: List[Dict], time_varying_records: Optional[List[Dict]] = None) -> Dict[str, Any]:
+def fit_cox(
+    survival_records: List[Dict],
+    time_varying_records: Optional[List[Dict]] = None,
+    *,
+    covariates: Optional[List[str]] = None,
+    time_col: str = "time",
+    event_col: str = "event",
+    exposure_col: str = "exposed",
+) -> Dict[str, Any]:
+    """Cox PH on an explicit column list — extra numeric CSV columns are not covariates."""
     if time_varying_records:
         return _fit_cox_time_varying(time_varying_records)
 
@@ -207,24 +228,27 @@ def fit_cox(survival_records: List[Dict], time_varying_records: Optional[List[Di
         raise MissingDependency("lifelines") from exc
 
     df = pd.DataFrame(survival_records)
-    required = {"time", "event", "exposed"}
-    if not required.issubset(set(df.columns)):
+    keep = [time_col, event_col, exposure_col] + list(covariates or [])
+    missing = [name for name in keep if name not in df.columns]
+    if missing:
         return {"status": "failed", "reason": "survival_records_missing_columns"}
+    df = df.loc[:, keep]
 
     cph = CoxPHFitter()
     try:
-        cph.fit(df, duration_col="time", event_col="event")
+        cph.fit(df, duration_col=time_col, event_col=event_col)
     except Exception as exc:
-        return {"status": "failed", "reason": str(exc)}
+        return {"status": "failed", "reason": type(exc).__name__}
 
     summary = cph.summary
-    if "exposed" not in summary.index:
+    if exposure_col not in summary.index:
         return {"status": "failed", "reason": "exposed_covariate_not_in_model"}
 
-    row = summary.loc["exposed"]
+    row = summary.loc[exposure_col]
     return {
         "status": "ok",
         "method": "CoxPH",
+        "adjusted_for": list(covariates or []),
         "hazard_ratio": float(row["exp(coef)"]),
         "hr_ci95": [float(row["exp(coef) lower 95%"]), float(row["exp(coef) upper 95%"])],
         "p_value": float(row["p"]),
@@ -335,12 +359,20 @@ def _r_covariate_formula(covariates: List[str]) -> str:
 
 
 def emit_analysis_script(method_spec: Dict[str, Any]) -> str:
-    """Build a reproducible R analysis script from an analysis_plan artifact.
+    """Build a candidate R analysis script from an analysis_plan artifact.
 
-    The script is the authoritative analysis (medical-stats convention = R). It is
-    emitted, never executed by this tool. Unknown method keys degrade to a clearly
-    flagged TODO block rather than a silent omission.
+    Prefer B's r_backend.emit_r_script when installed. The returned script is
+    candidate code, never validated by generation alone. Unknown method keys
+    degrade to a clearly flagged TODO block rather than a silent omission.
     """
+    routed = emit_script_via_backend_or_none(method_spec)
+    if routed is not None:
+        return routed
+    return _legacy_emit_analysis_script(method_spec)
+
+
+def _legacy_emit_analysis_script(method_spec: Dict[str, Any]) -> str:
+    """Fallback emitter used only when r_backend is not installed."""
     est = method_spec.get("estimand", {}) or {}
     method = method_spec.get("primary_method", "logistic")
     strategy = method_spec.get("confounding_strategy", "multivariable")
@@ -354,7 +386,7 @@ def emit_analysis_script(method_spec: Dict[str, Any]) -> str:
 
     lines: List[str] = []
     lines.append("# ============================================================")
-    lines.append("# ResearchFellow — reproducible analysis script (AUTHORITATIVE).")
+    lines.append("# ResearchFellow — candidate analysis script (not validated by generation).")
     lines.append("# Generated from analysis-plan.json. Run in your own R env on")
     lines.append("# individual-level data. This tool does NOT fabricate results.")
     lines.append("# ============================================================")
@@ -473,10 +505,10 @@ def check_preconditions(counts: Dict[str, Any], method_spec: Dict[str, Any]) -> 
 
 
 def run_plan(project_dir: str, plan_path: str, data_path: Optional[str] = None) -> dict:
-    """Emit the reproducible R script + precondition report from an analysis plan.
+    """Emit a candidate R script + precondition report from an analysis plan.
     Planning activity — no gates, stdlib-only (data preconditions optional)."""
-    with open(plan_path) as f:
-        method_spec = json.load(f)
+    method_spec = load_plan(plan_path)
+    validate_plan(method_spec, purpose="emit")
 
     script = emit_analysis_script(method_spec)
     scripts_dir = (resolve_analysis_scripts_dir(project_dir) if resolve_analysis_scripts_dir
@@ -504,7 +536,8 @@ def run_plan(project_dir: str, plan_path: str, data_path: Optional[str] = None) 
     return {
         "mode": "plan",
         "script_path": script_path,
-        "authoritative": "R script (run in your own environment)",
+        "script_status": "candidate_not_validated_by_generation",
+        "authoritative": False,
         "method": {
             "primary_method": method_spec.get("primary_method"),
             "confounding_strategy": method_spec.get("confounding_strategy"),
@@ -532,64 +565,31 @@ def _load_records_df(records: List[Dict]):
 
 
 def _counts_from_df(df) -> Dict[str, int]:
-    """Aggregate a 2x2 count table from an individual-level frame.
-
-    Replaces the original fragile `df[df.get("exposed", False) == 1]` indexing
-    with explicit boolean masks that don't misbehave on missing columns.
-    """
-    if "exposed" not in df.columns:
-        return {"total": int(len(df)), "exposed": 0, "unexposed": 0,
-                "events_exposed": 0, "events_unexposed": 0}
-    exposed = df["exposed"].astype(bool)
-    events_exposed = events_unexposed = 0
-    if "event" in df.columns:
-        ev = df["event"].astype(bool)
-        events_exposed = int((exposed & ev).sum())
-        events_unexposed = int((~exposed & ev).sum())
-    return {
-        "total": int(len(df)),
-        "exposed": int(exposed.sum()),
-        "unexposed": int((~exposed).sum()),
-        "events_exposed": events_exposed,
-        "events_unexposed": events_unexposed,
-    }
+    """Aggregate a 2x2 count table from an individual-level frame via C's parser."""
+    return counts_from_individual(df)
 
 
-def _load_and_fit(data_path: str):
-    """Load data + fit models — shared by real and rehearsal modes.
-
-    individual_df is set only when we have individual-level records (CSV, or
-    JSON with a `records` list); otherwise the input is aggregate.
-    MissingDependency anywhere below is FATAL — an analysis must never be
-    reported as a partial/skipped result (same rule in both modes)."""
+def _load_data(data_path: str):
+    """Load individual records or aggregate counts. Does not fit models."""
     individual_df = None
-    survival_records: List[Dict] = []
-    time_varying_records: List[Dict] = []
-
     try:
         if data_path.endswith(".json"):
             with open(data_path) as f:
                 data = json.load(f)
-            survival_records = data.get("survival_records", [])
-            time_varying_records = data.get("time_varying_records", [])
+            if not isinstance(data, dict):
+                raise AnalysisContractError("data JSON must be an object")
             records = data.get("records")
             if records:
                 individual_df = _load_records_df(records)
                 counts = _counts_from_df(individual_df)
             else:
-                counts = data.get("row_counts", data)
+                raw_counts = data.get("row_counts", data)
+                if not isinstance(raw_counts, dict):
+                    raise AnalysisContractError("aggregate counts are invalid")
+                counts = raw_counts
         else:
-            # CSV is individual-level. pandas is a hard requirement here.
             individual_df = _read_csv_df(data_path)
             counts = _counts_from_df(individual_df)
-            if {"time", "event", "exposed"}.issubset(individual_df.columns):
-                survival_records = individual_df.to_dict("records")
-
-        if individual_df is not None and {"event", "exposed"}.issubset(individual_df.columns):
-            glm_fit = fit_glm_individual(individual_df)
-        else:
-            glm_fit = effect_from_counts(counts)
-        cox_fit = fit_cox(survival_records, time_varying_records)
     except MissingDependency as exc:
         print(
             f"ERROR: this analysis requires '{exc.dep}' but it is not installed. "
@@ -598,8 +598,44 @@ def _load_and_fit(data_path: str):
             file=sys.stderr,
         )
         sys.exit(1)
+    return individual_df, counts
 
-    return counts, glm_fit, cox_fit
+
+def _load_and_fit(data_path: str, plan: Optional[Dict[str, Any]] = None):
+    """Legacy helper: load data and fit only the requested (or legacy default) model.
+
+    Plan is required for covariates, Cox column lists, and engine selection.
+    Without a plan this is the unadjusted logistic / count-only route.
+    """
+    individual_df, counts = _load_data(data_path)
+    spec = validate_plan(plan, purpose="execute") if plan else default_legacy_spec(
+        individual=individual_df is not None
+    )
+    if spec["primary_method"] == "cox_ph":
+        if individual_df is None:
+            raise AnalysisContractError("Cox PH requires individual-level records")
+        cov = list(spec.get("covariates") or [])
+        est = spec["estimand"]
+        cox_fit = fit_cox(
+            individual_df.to_dict("records"),
+            covariates=cov,
+            time_col=est.get("time_var") or "time",
+            event_col=est.get("outcome_var") or "event",
+            exposure_col=est.get("exposure_var") or "exposed",
+        )
+        return counts, None, cox_fit
+    if spec["primary_method"] == "aggregate" or individual_df is None:
+        if spec.get("covariates"):
+            raise AnalysisContractError("count-only analysis cannot include covariates")
+        validate_aggregate_counts(counts)
+        return counts, effect_from_counts(counts), None
+    glm_fit = fit_glm_individual(
+        individual_df,
+        outcome_col=spec["estimand"]["outcome_var"],
+        exposure_col=spec["estimand"]["exposure_var"],
+        covariates=list(spec.get("covariates") or []),
+    )
+    return counts, glm_fit, None
 
 
 def _carries_synthetic_watermark(data_path: str) -> bool:
@@ -622,27 +658,35 @@ def _carries_synthetic_watermark(data_path: str) -> bool:
         return False
 
 
-def run_rehearsal(project_dir: str, data_path: str, sap_version: str) -> dict:
+def run_rehearsal(
+    project_dir: str,
+    data_path: str,
+    sap_version: str,
+    plan_path: Optional[str] = None,
+    output_dir: Optional[str] = None,
+) -> dict:
     """Rehearsal analysis: the same fitting pipeline as real mode, NO gate
     checks (rehearsal is practice, not evidence). Output is watermarked and the
     caller stores it under research/rehearsal/ — physically separated from
     real artifacts; state.json steps/artifacts/execution_mode are untouched."""
-    counts, glm_fit, cox_fit = _load_and_fit(data_path)
-    return {
-        "source": "rehearsal",
-        "watermark": "NOT REAL DATA — REHEARSAL ONLY",
-        "sap_version": sap_version,
-        "analyzed_at": datetime.now().isoformat(),
-        "table1": counts,
-        "model_summary": compute_effects(counts),
-        "model_fits": {
-            "glm_binomial": glm_fit,
-            "cox": cox_fit,
-        },
-    }
+    return _execute_mode(
+        source="rehearsal",
+        project_dir=project_dir,
+        data_path=data_path,
+        sap_version=sap_version,
+        plan_path=plan_path,
+        output_dir=output_dir,
+        watermark="NOT REAL DATA — REHEARSAL ONLY",
+    )
 
 
-def run_real(project_dir: str, data_path: str, sap_version: str) -> dict:
+def run_real(
+    project_dir: str,
+    data_path: str,
+    sap_version: str,
+    plan_path: Optional[str] = None,
+    output_dir: Optional[str] = None,
+) -> dict:
     # Refuse synthetic input before anything else — a rehearsal file must never
     # masquerade as real evidence, however the gates stand.
     if _carries_synthetic_watermark(data_path):
@@ -751,19 +795,83 @@ def run_real(project_dir: str, data_path: str, sap_version: str) -> dict:
               "require explicit boolean false.", file=sys.stderr)
         sys.exit(1)
 
-    counts, glm_fit, cox_fit = _load_and_fit(data_path)
+    return _execute_mode(
+        source="real",
+        project_dir=project_dir,
+        data_path=data_path,
+        sap_version=sap_version,
+        plan_path=plan_path,
+        output_dir=output_dir,
+        watermark=None,
+    )
 
-    return {
-        "source": "real",
-        "sap_version": sap_version,
-        "analyzed_at": datetime.now().isoformat(),
-        "table1": counts,
-        "model_summary": compute_effects(counts),
-        "model_fits": {
-            "glm_binomial": glm_fit,
-            "cox": cox_fit,
-        },
-    }
+
+def _execute_mode(
+    *,
+    source: str,
+    project_dir: str,
+    data_path: str,
+    sap_version: str,
+    plan_path: Optional[str],
+    output_dir: Optional[str],
+    watermark: Optional[str],
+) -> dict:
+    try:
+        raw_plan = load_plan(plan_path) if plan_path else None
+        spec = validate_plan(raw_plan, purpose="execute") if raw_plan else None
+        if source == "real" and plan_enables_test_mode(raw_plan, spec):
+            raise AnalysisContractError("test_mode is not allowed for real analysis")
+        individual_df, counts = _load_data(data_path)
+        if spec is None:
+            spec = default_legacy_spec(individual=individual_df is not None)
+            if spec["primary_method"] == "aggregate":
+                validate_aggregate_counts(counts)
+        dest = output_dir or os.path.join(project_dir, "analysis", source)
+        os.makedirs(dest, exist_ok=True)
+        return execute_analysis(
+            source=source,
+            sap_version=sap_version,
+            spec=spec,
+            plan=raw_plan,
+            individual_df=individual_df,
+            counts=counts,
+            data_path=data_path,
+            plan_path=plan_path,
+            output_dir=dest,
+            effects_fn=compute_effects,
+            aggregate_fn=effect_from_counts,
+            watermark=watermark,
+        )
+    except AnalysisContractError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except MissingDependency as exc:
+        print(
+            f"ERROR: this analysis requires '{exc.dep}' but it is not installed. "
+            "Install runtime deps (pip install -r requirements.txt) and re-run — "
+            "an analysis must not be reported as a partial/skipped result.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+def _atomic_write_json(path: str, payload: dict) -> None:
+    """Replace path only after a complete JSON document is on disk."""
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".results.", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False, allow_nan=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def main():
@@ -772,26 +880,29 @@ def main():
     parser.add_argument("--project-dir", required=True, help="Path to the project directory")
     parser.add_argument("--sap-version", default="v0.1")
     parser.add_argument("--data-path", help="Path to real data (required for real mode)")
-    parser.add_argument("--plan-path", help="Path to analysis-plan.json (required for plan mode)")
+    parser.add_argument("--plan-path", help="Path to analysis-plan.json (required for plan mode; used by real/rehearsal)")
     args = parser.parse_args()
 
     if args.mode in ("real", "rehearsal") and not args.data_path:
         print(f"ERROR: --data-path required for {args.mode} mode", file=sys.stderr)
         sys.exit(1)
 
-    # plan mode: emit the reproducible R script + precondition report. No gates
-    # (planning), stdlib-only. Data is optional (used only for preconditions).
+    # plan mode: emit a candidate R script + precondition report. No gates
+    # (planning). Data is optional (used only for preconditions).
     if args.mode == "plan":
         if not args.plan_path:
             print("ERROR: --plan-path required for plan mode", file=sys.stderr)
             sys.exit(1)
-        report = run_plan(args.project_dir, args.plan_path, args.data_path)
+        try:
+            report = run_plan(args.project_dir, args.plan_path, args.data_path)
+        except AnalysisContractError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
         report_path = (resolve_analysis_plan_report_path(args.project_dir) if resolve_analysis_plan_report_path
                        else os.path.join(args.project_dir, "analysis", "plan-report.json"))
         os.makedirs(os.path.dirname(report_path), exist_ok=True)
-        with open(report_path, "w") as f:
-            json.dump(report, f, indent=2, ensure_ascii=False)
-        print(f"Analysis plan emitted.\n  Script (authoritative, run in R): {report['script_path']}")
+        _atomic_write_json(report_path, report)
+        print(f"Analysis plan emitted.\n  Script (candidate, run in R): {report['script_path']}")
         print(f"  Plan report: {report_path}")
         for w in report["preconditions"]:
             print(f"  [{w['severity'].upper()}] {w['check']}: {w['detail']}")
@@ -807,21 +918,29 @@ def main():
     else:
         output_dir = os.path.join(args.project_dir, "analysis", args.mode)
     os.makedirs(output_dir, exist_ok=True)
+    output_path = os.path.join(output_dir, "results.json")
 
     print(f"Running {args.mode} analysis...")
 
     if args.mode == "synthetic":
         result = run_synthetic(args.project_dir, args.sap_version)
     elif args.mode == "rehearsal":
-        result = run_rehearsal(args.project_dir, args.data_path, args.sap_version)
+        result = run_rehearsal(
+            args.project_dir, args.data_path, args.sap_version,
+            plan_path=args.plan_path, output_dir=output_dir,
+        )
     else:
-        result = run_real(args.project_dir, args.data_path, args.sap_version)
+        result = run_real(
+            args.project_dir, args.data_path, args.sap_version,
+            plan_path=args.plan_path, output_dir=output_dir,
+        )
 
-    output_path = os.path.join(output_dir, "results.json")
-    with open(output_path, "w") as f:
-        json.dump(result, f, indent=2)
+    if args.mode != "synthetic":
+        if result.get("execution_status") != "complete":
+            print("ERROR: analysis did not complete", file=sys.stderr)
+            sys.exit(1)
 
-    print(f"Results saved to {output_path}")
+    _atomic_write_json(output_path, result)
 
     # Print summary
     effects = result.get("model_summary", {})

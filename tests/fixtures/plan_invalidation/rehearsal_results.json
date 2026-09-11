@@ -1,0 +1,7 @@
+{
+  "source": "rehearsal",
+  "table1": {"exposed": 10, "unexposed": 10, "events_exposed": 3, "events_unexposed": 1},
+  "model_fits": {
+    "glm_binomial": {"status": "aggregate_only", "p_value_available": false}
+  }
+}
