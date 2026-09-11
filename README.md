@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://researchfellow.vercel.app">
-    <img src="assets/hero.png" alt="ResearchFellow — Your AI co-researcher, idea to manuscript" width="100%">
+    <img src="assets/hero.png" alt="ResearchFellow — 픽셀아트 연구실과 13단계 연구 경로, RETRO STUDY · PICO TO PAPER · AUDIT TRAIL" width="100%">
   </a>
 </p>
 
