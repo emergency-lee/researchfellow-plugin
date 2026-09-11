@@ -5,6 +5,11 @@
 > coordinates. Never ask the user which step they are on, and never expose the internal
 > clarity labels (clear/rough/vague).
 
+At any substantive decision, route through [knowledge-harness.md](knowledge-harness.md).
+S1/S2 use question/observability and cohort-information rules; S3/S4/S5 use output/Methods/
+Discussion rules and reconstruct only the needed upstream facts. Do not make a late-entry
+user repeat the complete interview or treat imported analysis as automatically validated.
+
 ## Routing recap
 
 ```
@@ -58,9 +63,10 @@ Take the free text and judge clarity by **how many of P·E·O are identifiable**
    `"confidence": "low"` and say so). `time.index_date_definition`이 비어 있으면
    `confidence: low`로 표시하고 같은 한 번의 확인에 포함한다 (별도 왕복 금지).
 3. Confirm once: "이렇게 이해했는데 맞나요? 틀린 부분만 짚어주세요."
-4. On PICO confirm, also produce **two** `rival_hypotheses`, each
+4. On PICO confirm, also record credible `rival_hypotheses`, each
    `{hypothesis, refutation_condition}`. Write them into `idea.json`. A gap
-   found by a quick search is not novelty — do **not** claim novelty because
+   found by a quick search is not novelty. Do not invent hypotheses to fill two slots.
+   Do **not** claim novelty because
    "빠른 검색에서 안 나왔다".
 5. Write `research/01_pico/idea.json`, mark step 1 `completed`, `ARTIFACT_CREATED` (idea).
 6. Hand off to Layer 2 (offer to bring materials), then continue toward Step 2.

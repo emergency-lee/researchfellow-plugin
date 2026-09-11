@@ -8,6 +8,11 @@
 > anticipation are available to all users (journal_fit / reviewer_playbook).
 
 ## How to use
+These patterns are illustrative, not verified current requirements for every article type.
+Check the target journal's actual author instructions; apply
+[reporting-and-interpretation.md](../reporting-and-interpretation.md) for substantive
+Methods, result-cell verification and Discussion before adapting voice.
+
 Pick the closest venue's conventions, then write the manuscript template
 (`templates/manuscript-template.md`) in that voice. Keep every numeric claim
 traceable to an analysis output table (never write a number the emitted script
@@ -24,7 +29,7 @@ Order and label sections explicitly. Common patterns:
   noted at end.
 - **JAMA-like**: Importance · Objective · Design/Setting/Participants · Exposures ·
   Main Outcomes and Measures · Results · Conclusions and Relevance. The most
-  granular structured abstract — each label is mandatory. Results must give the
+  granular structured abstract — use the labels required for the actual article type. Results should give the
   primary outcome with absolute event rates in both groups AND the relative effect
   with CI. Include the number analyzed and key demographics.
 - **Lancet-like**: Background · Methods · Findings · Interpretation · Funding.
@@ -37,13 +42,15 @@ Order and label sections explicitly. Common patterns:
 ## First Methods sentence
 State the design in the first sentence ("We conducted a retrospective cohort
 study of …"). For routinely-collected data, name the source and coverage
-immediately (satisfies RECORD R1/R4). Give time-zero explicitly.
+immediately (see official RECORD numbering in checklist-templates.md). Give time-zero explicitly.
 
 ## Results narration order
 1. Cohort assembly: numbers eligible → included → analyzed (flow); dates.
 2. Baseline: reference Table 1; note balance (or, after PS weighting, SMDs).
-3. Primary outcome: **absolute** event counts/rates in each group first, then the
-   **relative** effect (HR/RR/OR) with 95% CI. Report both — reviewers ask for it.
+3. Primary outcome: appropriate group summaries first, then the chosen effect with CI.
+   For binary/survival outcomes add meaningful absolute outcomes; distinguish observed
+   from standardized risks and do not interpret HR/OR as RR. For continuous outcomes
+   use units and mean/quantile contrasts rather than forcing event counts/relative ratios.
 4. Secondary/subgroup, then sensitivity analyses (E-value, alternative definitions).
 5. Do not introduce methods or interpretation in Results.
 

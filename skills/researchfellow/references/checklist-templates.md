@@ -1,9 +1,11 @@
 # Reporting Checklist Templates
 
-> **Machine source of truth:** `references/checklists/{strobe,record,tripod}.json`.
-> `scripts/checklist_map.py` and the tests consume those; this file is the
-> human-readable companion. A drift test asserts every JSON guideline is
-> documented here — add a guideline in both places.
+> **Machine screen definitions:** `references/checklists/{strobe,record,tripod}.json`.
+> `scripts/checklist_map.py` consumes selected legacy items using keyword matching.
+> These files are not the official full checklists, and a hit is not verified coverage.
+> This companion retains their identifiers for compatibility and explains the limits.
+> Read [reporting-and-interpretation.md](reporting-and-interpretation.md) for substantive
+> review, and [method-sources.md](method-sources.md) for official guidance.
 
 ## STROBE Checklist (Observational Studies)
 
@@ -35,12 +37,12 @@ Use for cohort, case-control, and cross-sectional studies.
 | 14a | Descriptive data | Results | Characteristics of participants and exposures |
 | 14b | Descriptive data | Results | Number with missing data per variable |
 | 15 | Outcome data | Results | Number of outcome events or summary measures |
-| 16a | Main results | Results | Unadjusted and adjusted estimates with CI and p-value |
+| 16a | Main results | Results | Unadjusted/adjusted estimates and precision; confounders and why included (not a universal requirement for p-values) |
 | 16b | Main results | Results | Category boundaries for continuous variables |
 | 16c | Main results | Results | Meaningful translations of relative measures |
 | 17 | Other analyses | Results | Other analyses done (subgroup, interaction, sensitivity) |
 | 18 | Key results | Discussion | Summary of key results with reference to objectives |
-| 19 | Limitations | Discussion | Limitations including potential bias |
+| 19 | Limitations | Discussion | Bias/imprecision, including direction and magnitude when defensible |
 | 20 | Interpretation | Discussion | Cautious interpretation considering objectives, limitations, multiplicity |
 | 21 | Generalizability | Discussion | Generalizability (external validity) |
 | 22 | Funding | Other | Funding and role of funders |
@@ -49,7 +51,9 @@ Use for cohort, case-control, and cross-sectional studies.
 
 Extension of STROBE for studies using routinely collected health data (EHR, claims, registries).
 
-Additional items beyond STROBE:
+Local R1–R8 shorthand below is **not official RECORD numbering** and is not complete.
+Do not submit these labels as the official checklist. The approximate content crosswalk
+is provided after this legacy table; inspect the actual official text at submission.
 
 | # | Item | Section | Description |
 |---|------|---------|-------------|
@@ -62,9 +66,30 @@ Additional items beyond STROBE:
 | R7 | Data access | Methods | Data access and cleaning methods (researchers vs analysts) |
 | R8 | Sensitivity of codes | Results | Sensitivity analysis for code definitions |
 
+### RECORD official crosswalk and missing obligations
+
+| Local shorthand | Related official content (not necessarily one-to-one) |
+|---|---|
+| R1 | 1.1 routine-data type/name in title/abstract; detailed source description also needed |
+| R2 | 12.2 data cleaning |
+| R3 | 1.3 linkage identified; 6.3 population linkage/flow; 12.3 linkage methods/quality |
+| R4 | 1.2 region/time in title/abstract, with STROBE 5 setting/dates |
+| R5 | 6.1 population selection algorithms; 7.1 exposure/outcome/confounder/effect-modifier codes |
+| R6 | 6.2 validation of population-selection codes/algorithms; variable measurement/validation also report under applicable STROBE/RECORD text |
+| R7 | 12.1 researchers' access to database population; cleaning separately 12.2 |
+| R8 | No standalone official “R8” item: relevant sensitivity under STROBE 12e/17; cohort filtering/availability under RECORD 13.1 when applicable |
+
+Also inspect RECORD 19.1 (limitations of data not collected for this research question,
+including misclassification, unmeasured confounding, missingness and changing eligibility)
+and 22.1 (access to protocol, raw data and programming code). Do not promise access that
+governance forbids; state actual restrictions. The local screen does not cover all of this.
+
 ## TRIPOD Checklist (Prediction Models)
 
-For prediction/prognostic model development or validation studies.
+**Legacy TRIPOD (2015) selected items**, retained for the current mapper. For actual
+prediction/prognostic development or validation use **TRIPOD+AI** for regression and ML.
+The table below is not a complete or current compliance claim. AUC alone does not satisfy
+calibration; headings alone do not satisfy limitations or any other substantive item.
 
 | # | Item | Section |
 |---|------|---------|

@@ -21,18 +21,38 @@ On exit 2, explain the returned `missing_artifacts` / `draft_artifacts` /
 **Modes:**
 - **Planning Mode** (Steps 1–8): synthetic/mock data. All outputs carry a "NOT REAL DATA"
   watermark and can never enter the manuscript.
-- **Real-Data Mode** (Steps 9–13): requires the three hard gates
-  (`gate.feasibility`, `gate.protocol`, `gate.qc`). Results are publication-grade.
+- **Real-Data Mode** (Steps 9–13): Step 9 requires feasibility/protocol; real analysis
+  additionally requires QC approval. Gate approval alone does not establish result quality.
 
 Gate ids are semantic (not ordinals). Types (hard/soft) and anchors are in
 `references/guardrails.md` and `references/state-machine.md`.
+
+## Knowledge inputs by step
+
+Read [knowledge-harness.md](knowledge-harness.md) at the first substantive decision,
+then the references below when relevant. Reuse unchanged evidence and accepted decisions;
+do not make an imported manuscript restart at Step 1. All scientific recommendations use
+the common fact → recommendation/alternative → diagnostics/fallback → reporting contract.
+
+| Steps / work | Required relevant reference | Carry into output |
+|---|---|---|
+| 1–3 question, search and evidence | [design-and-evidence.md](design-and-evidence.md) | Clinical use, question class, observable target, comparable evidence and bounded novelty |
+| 4–5 variables and protocol | [design-and-evidence.md](design-and-evidence.md), [cohort-information.md](cohort-information.md) | Time/role/measurement definitions, group comparability and planned information |
+| 6 SAP | [methodology.md](methodology.md) and selected method pack; [data-quality-and-sensitivity.md](data-quality-and-sensitivity.md) | Information-constrained method, sensitivity threats, variance and support status |
+| 7 shells | [reporting-and-interpretation.md](reporting-and-interpretation.md) | Estimand, population, denominator, horizon, CI and intended source cells |
+| 8 dry-run | [execution-support.md](execution-support.md) | Demonstration vs validated configured estimator clearly distinguished |
+| 9 QC | [cohort-information.md](cohort-information.md), [data-quality-and-sensitivity.md](data-quality-and-sensitivity.md) | Observed information profile, mechanisms and effects of exclusions |
+| 10 analysis | [methodology.md](methodology.md), selected pack, [execution-support.md](execution-support.md) | SAP/run agreement, actual diagnostics, validated support and result bindings |
+| 11–13 manuscript, submission, revision | [reporting-and-interpretation.md](reporting-and-interpretation.md) | Cell-verified claims, actual Methods, bounded Discussion and amendments |
 
 ---
 
 ## Step Transition
 
 단계를 완료하면 세 무브로 보고합니다: 만든 내용의 요약 → 다음 단계가 왜 필요한지
-한 문장 안내 → 진행 여부 확인. 첫 무브의 요약은 채팅에 쓴 것과 같은 내용을 해당 단계
+한 문장 안내 → 필요한 진행 확인. 이미 연속 진행을 요청받았고 새로운 B/C 결정이
+없으면 같은 진행 질문은 생략하되 기존 hard gate와 C 확인은 유지한다.
+첫 무브의 요약은 채팅에 쓴 것과 같은 내용을 해당 단계
 폴더의 `SUMMARY.md`에도 저장합니다. `SUMMARY.md`는 매번 한국어 산문으로 전체를 새로
 작성해 이전 요약을 덮어쓰며, 보고에는 산출물 폴더 경로를 반드시 포함합니다. 단, rehearsal
 활동은 real 단계 폴더에 어떤 파일도 쓰지 않고 요약을 `rehearsal/` 아래에만 저장하거나
@@ -54,8 +74,8 @@ Steps 1 · 4 · 5 · 6 · 9 · 10 · 11의 P5 보고에는 §Knowledge Check 한
 2. Mark uncertain fields `"confidence": "low"` and **tell the user** which parts are
    uncertain, asking if they can clarify.
 3. Use `templates/pico-template.json` as schema; save to `research/01_pico/idea.json`.
-   On PICO confirm, fill `rival_hypotheses` with two entries, each
-   `{hypothesis, refutation_condition}`.
+   On PICO confirm, record credible `rival_hypotheses` entries as
+   `{hypothesis, refutation_condition}`; do not invent rivals merely to fill two slots.
 4. Suggest 2–3 study-design candidates (cohort, case-control, cross-sectional) with brief
    pros/cons; identify potential biases and key covariates.
 
@@ -68,7 +88,8 @@ not oversaturated? Evaluated on the idea before Literature Scoping.
 
 ## Step 2: Literature Scoping
 
-**Purpose:** Systematic search of existing literature to map the evidence landscape.
+**Purpose:** Reproducible scoping search to map the evidence landscape. A limited retrieval
+is not a systematic review; a formal review requires separately scoped methods.
 
 **Entry:** `idea` [req]; `gate.go-no-go` (soft).
 
@@ -99,13 +120,16 @@ not oversaturated? Evaluated on the idea before Literature Scoping.
 **Entry:** `idea` [req]; `literature` [rec].
 
 **Process:**
-1. For each paper extract: design, sample, exposure, outcome, effect size, covariates,
-   limitations. Set `direction` to `supporting` | `contradictory` | `null`.
-2. Compute effect-direction consistency; identify gaps; assess novelty.
+1. Extract the selected estimate's population, comparator, time zero, outcome/horizon,
+   scale, N/events, adjustment, uncertainty, source location and cohort overlap, not
+   merely title and p-value. Use direction labels descriptively, never infer null from p>.05.
+2. Compare compatible estimands and independent cohorts; identify gaps and assess novelty.
+   Do not use significance votes or an effect-direction score as evidence certainty.
    Run an explicit pass for dissenting and contradictory literature — supporting
    papers alone are not the table.
 3. Build the table with `templates/evidence-table-template.json`.
-4. **Present a summary:** "N편 분석 결과, 효과 방향 일관성은 X, 발견된 gap은 Y."
+4. **Present a summary:** what comparable evidence supports, what differs and why, which
+   details remain unknown, and the bounded gap. Report abstract-only or degraded searches.
 
 **Output:** `evidence_table` → `research/03_evidence_table/evidence-table.json`
 
@@ -143,6 +167,9 @@ stdout JSON (필드명 고정): `{columns, dtypes, result, suppressed, suppressi
 - PII를 시사하는 컬럼(이름·연락처·주민번호 등)은 마스킹 라벨만.
 - 셀 n≤30이면 `warnings`에 통계 유효성 경고.
 
+This warning is an information signal, not a universal invalidity threshold. Use independent
+N, events, clusters and the chosen estimand to judge adequacy. Suppressed cells stay unknown.
+
 **Output:** `variables` → `research/04_variables/variables.json`
 
 **Gate:** `gate.endpoint` (soft) — primary endpoint confirmed (measurement + time window).
@@ -177,10 +204,15 @@ Step 9 entry.
 **Entry:** `protocol` [req], `variables` [req].
 
 **Process:**
-1. Select the primary analysis model from outcome type and design.
+1. Assess the cohort-information profile (planned/assumed versus observed clearly labeled),
+   then select estimand + model + confounding strategy + missingness + variance jointly.
+   Follow methodology.md and the selected method pack; explain recommendation/alternative,
+   unsuitable conditions, diagnostics/fallback and actual executable support.
    **Level C 확인:** SAP primary는 사용자 명시 확인 후에만 확정한다 (하드 게이트 아님).
-2. Pre-specify sensitivity and subgroup analyses; specify missing-data handling.
-3. Tell the user: "SAP 승인 후 추가되는 분석은 자동으로 'exploratory'로 표시됩니다."
+2. Complete `templates/sap-template.md`, including threat-linked sensitivity, subgroup
+   interaction scale, multiplicity family, precision, outputs and a linked knowledge assessment.
+3. Record what outcome information was visible at confirmation. Label later additions or
+   amendments explicitly; the current runtime does not automatically label every change.
 
 **Output:** `sap` → `research/06_sap/sap.md`
 
@@ -211,19 +243,22 @@ shell에 그대로 보이는지 대조한다. 같은 껍질을 표·코호트 �
 
 ## Step 8: Synthetic Dry-Run
 
-**Purpose:** Verify the entire analysis pipeline using synthetic data.
+**Purpose:** Rehearse the selected analysis and distinguish a demonstration from actual
+validation of the configured estimator. The default synthetic runner only demonstrates outputs.
 
 **Entry:** `sap` [req], `variables` [req]; `shells` [rec].
 
 **Process:**
-1. Explain: "이 단계는 가짜 데이터로 분석 파이프라인이 제대로 작동하는지 확인하는 것입니다.
-   실제 결과가 아닙니다."
+1. Explain: "가짜 데이터로 흐름을 점검합니다. 기본 데모만으로 선택한 통계방법이
+   검증되지는 않으며, 실제 연구 결과도 아닙니다."
 2. Run:
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/analysis_runner.py \
        --mode synthetic --project-dir research --sap-version v0.1
    ```
-3. Show results with a clear "NOT REAL DATA" label.
+3. Show results with a clear "NOT REAL DATA" label. Do not call random counts an end-to-end
+   SAP validation. If validating a configured estimator, execute that actual configuration
+   against relevant reference/failure cases under execution-support.md and retain evidence.
 
 **Output:** `synthetic_results` → `research/08_dry_run/synthetic_results/`
 
@@ -259,11 +294,17 @@ shell에 그대로 보이는지 대조한다. 같은 껍질을 표·코호트 �
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/qc_checker.py \
        --data-path <path> --output research/09_data_qc/qc-report.json
    ```
-4. Show the QC summary clearly — critical issues in **bold**.
+4. Supplement the limited QC screen with schema-specific local checks (including NaN,
+   explicit event coding, joins, repeated units and observation coverage). Update the
+   information profile with group N/events, missingness and follow-up; report changes
+   from planning assumptions and their implications for SAP feasibility.
+5. Show the QC summary clearly — critical issues in **bold**. No exclusions merely to
+   improve significance; preserve reasons and changed target population.
 
 **Output:** `extraction_plan`, `qc_report` → `research/09_data_qc/`
 
-**Gate:** `gate.qc` (**hard**) — no critical QC flags (or explained/excluded). Blocks Step 10.
+**Gate:** `gate.qc` (**hard**) — resolve critical findings and rerun QC; an explanation alone
+does not override a critical machine flag. Blocks Step 10.
 
 ---
 
@@ -279,16 +320,24 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py gate-c
 ```
 
 **Process:**
-1. Run (the runner imports the *same* gate-check function — an unapproved gate physically
-   blocks the run, FR-G4):
+1. Reconcile the confirmed SAP and observed information; check scientific suitability and
+   exact implementation support. Verify actual formula/coding/adjustment, variance and
+   diagnostics against the SAP. Unsupported combinations need implementation/validation
+   or an explicitly agreed estimand-compatible alternative; never silent substitution.
+2. The existing Python preview command below imports the same gate-check function (FR-G4),
+   but it does **not** execute the full SAP. Use only within its verified narrow scope:
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/analysis_runner.py \
        --mode real --project-dir research --data-path <path>
    ```
-2. Present effect sizes, confidence intervals, p-values; label each analysis pre-specified
-   or exploratory; run model diagnostics.
+3. A custom/validated R path must also honor the existing gate checks before real fitting.
+   Apply execution-support.md promotion criteria and retain the actual run/config/logs.
+4. Report only verified effect sizes and supported intervals/p-values. Reconcile N/events,
+   inspect diagnostics and apply prespecified fallback/amendments; label prespecified vs
+   exploratory. Bind result cells to claims using the result-claim template.
 
-**Output:** `real_results` → `research/10_analysis/real_results/`
+**Output:** `real_results` → `research/10_analysis/real_results/`, valid only with verified
+execution evidence. Preview/generated-code existence does not fulfill that meaning.
 
 **Gate:** `gate.results` (soft) — pre-specified vs exploratory labeled, estimates plausible.
 
@@ -302,20 +351,27 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py gate-c
 `gate.results` (soft).
 
 **Process:**
-1. Generate from `templates/manuscript-template.md`; Methods auto-matched to the protocol.
+1. Generate from `templates/manuscript-template.md`; Methods must match the actual verified
+   analysis and disclose departures from protocol/SAP, not merely copy planned methods.
    **Author natively in English** — do not draft in another language and translate (calqued
-   syntax reads awkwardly). Working notes may stay in the team's language; the manuscript is English.
+   syntax reads awkwardly). Working notes may stay in the team's language; honor an explicit
+   user request for another manuscript language.
 2. **Results reference only real analysis outputs.** Discussion includes the required
    bias/limitations paragraphs. If any artifact is `imported`/`draft`, surface its
    provenance in **Limitations** (FR-G5).
 3. Run the STROBE/RECORD checklist mapping (see `references/checklist-templates.md`).
-4. **Show coverage:** "22개 항목 중 N개 충족, 누락 항목: ...".
+4. Report inspected/partial/missing/not-applicable items with substantive evidence and
+   guideline version. Do not claim complete official coverage from the legacy keyword screen.
 5. Map numeric claims to evidence (anchor grammar in `templates/manuscript-template.md`):
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/claim_map.py \
        --manuscript <md> --evidence <evidence.json>
    ```
    stdout JSON (필드명 고정): `{claims:[{text, anchor:{kind:"table|figure|text", id}, sources:[{type:"pmid|doi", id, verified}], status:"verified|unverified|mismatch"}], unmapped:[]}`.
+6. That `verified` label does not compare actual numerical cells. Reconcile primary and
+   decision-bearing claims with source tables/figures and the actual Methods. Draft
+   Discussion using evidence comparison, rival explanations, bias consequences and
+   transportability; limitations cannot legitimize unverified results.
 
 **Output:** `manuscript`, `checklist` → `research/11_manuscript/manuscript.md`, `research/11_manuscript/checklist.json`
 
@@ -364,7 +420,9 @@ about IRB or data reality (2026-07-16 D7).
 
 **Process:**
 1. Parse the reviewer comments into a point-by-point issue list.
-2. For each point, revise the manuscript and record the change in
+2. Decide comply / scoped alternative / reasoned rebuttal for each point; don't perform an
+   invalid or irrelevant analysis simply because requested. Apply affected knowledge packs,
+   preserve the primary target and label post-hoc changes. For accepted changes, revise and record in
    `13_revision/round-<N>/diff.md`; draft the reply in
    `13_revision/round-<N>/response.md`.
 3. When the letter + diff are finalized, set that round's `closed_at`. **A new round opens
@@ -380,16 +438,16 @@ about IRB or data reality (2026-07-16 D7).
 
 ## Knowledge Check
 
-시험을 치르지 않는다. 단계 종료 P5 보고에 한 문장을 넣어, 연구자가 이 단계의
-분석을 이해했다는 흔적을 남긴다. 게이트가 아니다 — 이 문장을 확인하지 않았다고
+시험을 치르지 않는다. 단계 종료 P5 보고에 한 문장으로 무엇을 설명했는지 남긴다.
+사용자의 이해나 승인을 관찰하지 않고 확인했다고 기록하지 않는다. 게이트가 아니다 — 이 문장을 확인하지 않았다고
 진행을 막지 않는다. 아래 단계만 해당한다.
 
 | Step | 한 문장 |
 |---|---|
-| 1 | 누구에서 무엇과 무엇을 비교해 어떤 outcome을 언제 측정하는 연구인지 설명할 수 있습니다. |
-| 4 | 각 주요 변수가 exposure/outcome/confounder 중 어떤 역할인지 확인했습니다. |
-| 5 | 연구대상, time zero, comparator, outcome과 follow-up을 확인했습니다. |
-| 6 | 무슨 effect를 추정하며 왜 이 분석방법을 사용하는지 확인했습니다. |
-| 9 | 실제 분석대상이 어떻게 만들어졌고 주요 데이터 문제를 어떻게 처리했는지 확인했습니다. |
-| 10 | Primary estimate와 불확실성, 주요 assumption 및 sensitivity result를 확인했습니다. |
-| 11 | 논문의 주장이 실제 설계와 분석이 허용하는 범위를 넘지 않는지 확인했습니다. |
+| 1 | 연구대상, 비교, outcome과 측정 시점을 요약했습니다. |
+| 4 | 주요 변수의 역할과 측정 시점, 아직 불명확한 정의를 설명했습니다. |
+| 5 | 연구대상, time zero, comparator와 추적 범위의 의미를 설명했습니다. |
+| 6 | 추정 목표, 우리 자료에서 이 방법을 추천하는 이유와 한계를 설명했습니다. |
+| 9 | 분석대상이 만들어진 과정과 주요 데이터 처리의 영향을 설명했습니다. |
+| 10 | Primary estimate의 불확실성, 가정과 실제 수행한 sensitivity 결과를 설명했습니다. |
+| 11 | 설계와 결과가 허용하는 주장 및 남은 해석의 한계를 설명했습니다. |

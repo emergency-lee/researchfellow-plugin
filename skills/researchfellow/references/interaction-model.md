@@ -32,9 +32,10 @@ Level C로 두는 결정 (확인 없이 잠그지 않는다): 연구 질문, cau
 primary outcome, comparator, time zero, estimand, 주요 eligibility, protocol,
 SAP primary, 결과를 본 뒤 primary 변경.
 
-B/C를 열기 전에 그 자리에서 쓰인 용어를 정의부터 한 줄로 푼다. 사용자는 이전
-단계의 설명을 기억하지 않는다고 가정한다. 정의 → 이 연구에서의 적용 → 추천.
-강의가 되면 실패다.
+B/C를 열기 전에 새롭거나 혼동하는 용어만 한 줄로 푼다. 이미 이해한 내용은 반복하지
+않는다. 필요한 정의 → 이 연구에서의 적용 → 추천. 강의가 되면 실패다.
+표본·사건·군 특성에 연결된 추천 근거와 재검토 조건은
+[knowledge-harness.md](knowledge-harness.md)의 결정 계약을 따른다.
 
 ## Touchpoint mapping
 
@@ -51,7 +52,7 @@ B/C를 열기 전에 그 자리에서 쓰인 용어를 정의부터 한 줄로 �
 | Gate approval — 3 choices | P4 | 선택지 앞에 현재 연구 이해를 1줄로 진술한다. protocol / SAP primary / 결과 후 primary 변경은 Level C |
 | Step transition — 3 moves | P5 | 완료 보고에 산출물 폴더 경로를 포함한다. Steps 1·4·5·6·9·10·11은 Knowledge Check 한 문장 (게이트 아님) |
 | Level A 작업 (포맷·코드·동의어·보고지침 매핑) | P3 → P5 | 묻지 않고 처리한 뒤 알린다 |
-| Level B 방법 선택 (설계·모형·결측·민감도) | P2 + P4 | 추천·이유·대안·영향. 거절하지 않으면 추천안 |
+| Level B 방법 선택 (설계·모형·결측·민감도) | P2 + P4 | 추천·이유·대안·영향. 추천안은 잠정 기본값; 응답이 없음을 사용자 수락으로 기록하지 않는다 |
 | Level C 핵심 결정 (질문·outcome·time zero·estimand 등) | P2 + P4 | 명시적 확인 전에는 확정하지 않는다 |
 | Level B/C 확정 직후 | P5 | decision_tool record 후 보고 한 줄에 "기록됨(d-000N)"을 붙인다 |
 | S0 resume + participation | P6 | research card가 있으면 1줄로 먼저 보여 주고 13-step 현황을 렌더한다 |

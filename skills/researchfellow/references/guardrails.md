@@ -8,14 +8,16 @@
 - Results cannot be inserted into manuscript Results, Conclusions, or Abstract
 
 ### Real-Data Mode (Steps 9-13)
-- Requires all three real-data gates: gate.feasibility, gate.protocol, gate.qc
-- Results are publication-grade
+- Step 9 requires feasibility/protocol; fitting real analyses requires all three gates,
+  including QC. See state-machine.md for the exact entry rules.
+- Gate approval is necessary, not sufficient for manuscript-ready results. Apply
+  [execution-support.md](execution-support.md) and verify the actual run/outputs.
 - Full audit trail required
 
 ## Gate Rules
 
 ### Required Real-Data Gates
-These gates MUST be approved before entering Real-Data Mode:
+These gates MUST all be approved before fitting real-data analyses:
 
 | Gate | Purpose | Blocking Rule |
 |------|---------|--------------|
@@ -28,10 +30,10 @@ These gates MUST be approved before entering Real-Data Mode:
 **gate.go-no-go (Go/No-Go)**
 - Is the research question clinically meaningful?
 - Is a retrospective time axis feasible?
-- Is this not an oversaturated topic (novelty check)?
+- Is there a supported contribution (including replication/applicability), with bounded novelty?
 
 **gate.novelty (Novelty)**
-- Identified gap supported by PMID evidence
+- Identified gap supported by checked source passages (PMID/DOI or other reliable citation)
 - No novelty claims without supporting references
 
 **gate.endpoint (Endpoint)**
@@ -52,7 +54,8 @@ These gates MUST be approved before entering Real-Data Mode:
 **gate.qc (Data QC)**
 - Zero temporal violations (outcome before index) OR explained/excluded
 - No critical coding errors
-- Event count meets minimum for planned analysis
+- Available information supports the planned analysis; fixed executable thresholds are
+  operational policies, not universal statistical validity rules
 
 **gate.results (Results)**
 - Pre-specified vs exploratory analyses correctly labeled
@@ -60,8 +63,8 @@ These gates MUST be approved before entering Real-Data Mode:
 - Effect estimates clinically plausible
 
 **gate.manuscript (Manuscript)**
-- Methods match protocol
-- All numeric claims reference analysis output tables
+- Methods match the actual verified analysis; protocol/SAP departures are disclosed
+- Numerical claims match actual output cells, units, denominators, horizons and intervals
 - STROBE/RECORD checklist coverage adequate
 - Limitations section includes required bias categories
 
@@ -70,10 +73,12 @@ These gates MUST be approved before entering Real-Data Mode:
 ### Never Do:
 1. Insert synthetic/planning-mode results into manuscript Results, Conclusions, or Abstract
 2. Generate numeric claims without a source table/figure reference
-3. Make novelty claims without supporting PMID
+3. Make novelty claims from absent search hits or citation identifiers alone
 4. Allow real-data analysis without required gate approvals
 5. Allow analysis when QC has critical flags
-6. Generate causal language for observational studies (use "association" framing)
+6. Claim causality merely from adjustment or a target-trial label. Use association wording
+   unless an explicit causal estimand/design and defensible identifying assumptions support
+   qualified causal interpretation (methods-causal.md).
 
 ### Always Do:
 1. Label pre-specified vs exploratory analyses
@@ -85,7 +90,10 @@ These gates MUST be approved before entering Real-Data Mode:
 
 ## QC Critical Flags (Analysis Blockers)
 
-These findings in QC block real-data analysis:
+These are existing executable policy flags, not universal sample-size/missingness laws.
+Do not waive a critical flag in prose; resolve it through corrected data/design and a fresh
+QC report under the existing gates. The limited checker needs schema-specific supplementary
+checks (see data-quality-and-sensitivity.md). Findings currently include:
 - Outcome date before index date (temporal violation)
 - Event count < 5 (model instability)
 - Missing primary outcome > 50%
@@ -95,14 +103,19 @@ These findings in QC block real-data analysis:
 ## Retrospective Study Bias Checklist
 
 The following biases must be addressed in protocol and discussed in manuscript:
-1. **Immortal time bias** — detected by DSL validator
+1. **Immortal time bias** — assess the actual eligibility/assignment/follow-up timeline;
+   DSL checks cannot establish its absence
 2. **Confounding by indication** — require adjustment strategy in SAP
-3. **Time-varying confounding** — consider time-varying Cox model
+3. **Time-varying confounding** — treatment-confounder feedback can require longitudinal
+   g-methods; time-dependent Cox alone is not a general solution
 4. **Misclassification** — document coding definitions, sensitivity analysis
-5. **Competing risks** — consider Fine-Gray model if applicable
+5. **Competing risks** — choose CIF, cause-specific hazard or subdistribution target
+   explicitly; do not treat Fine–Gray as a universal preference
 6. **Informative censoring** — document censoring assumptions
 7. **Multiple testing** — pre-specify primary analysis, label exploratory
 
 ## FR-G5 — Imported Artifact Provenance
 
-Claims based on imported artifacts must carry their provenance status; unverified provenance is automatically reflected in the manuscript's Limitations section.
+Claims based on imported artifacts must carry their provenance status; the host must
+reflect unverified provenance in Limitations. This is not automatically guaranteed by
+the mapper. A limitation statement does not make unverified Results valid.
