@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "protocol_sha256": "3f2dc6c15924ae5798ee78e8cc35439e2be7b5d94ed738b37b78ce087ca901a9",
+  "http_attempts": 11,
+  "verified_response_hashes": 11,
+  "unique_screening_rows": 59,
+  "sample_entries": 60,
+  "baseline_previous_symmetric_difference": 0,
+  "sample_summary": {
+    "baseline": {
+      "not_relevant": 17,
+      "unresolved": 1,
+      "relevant": 2
+    },
+    "sensitive_no_outcome": {
+      "not_relevant": 18,
+      "relevant": 2
+    },
+    "indexed_rct_no_outcome": {
+      "not_relevant": 13,
+      "unresolved": 4,
+      "relevant": 3
+    }
+  }
+}

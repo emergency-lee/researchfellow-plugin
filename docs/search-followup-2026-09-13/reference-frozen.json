@@ -1,0 +1,494 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-09-12T05:34:43Z",
+  "source_refs": [
+    {
+      "id": "review_sepsis_shi2025",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12057179/fullTextXML",
+      "title": "Early norepinephrine for patients with septic shock: an updated systematic review and meta-analysis with trial sequential analysis",
+      "accessed_at": "2026-09-12T05:29:02Z",
+      "local_path": "reference/fetched/fulltext_PMC12057179.xml",
+      "sha256": "3b500f656cd67bd46779cfb2a3ec3ff9b6d5e8d4a6dc12cd353aec5440610e09",
+      "evidence_type": "systematic_review_fulltext"
+    },
+    {
+      "id": "review_sepsis_ma2025",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC11769887/fullTextXML",
+      "title": "Extremely early initiation of vasopressors might not decrease short-term mortality for adults with septic shock: a systematic review and meta-analysis",
+      "accessed_at": "2026-09-12T05:29:04Z",
+      "local_path": "reference/fetched/fulltext_PMC11769887.xml",
+      "sha256": "bcb7e4600e748b104c835a526ffcc580b0b63c16fff816675412ffb1fdd2543f",
+      "evidence_type": "systematic_review_fulltext"
+    },
+    {
+      "id": "review_af_duy2025",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12090073/fullTextXML",
+      "title": "Comparative Analysis of the Net Clinical Benefit of Direct Oral Anticoagulants in Atrial Fibrillation: Systematic Review and Network Meta-analysis of Randomised Controlled Trials",
+      "accessed_at": "2026-09-12T05:29:05Z",
+      "local_path": "reference/fetched/fulltext_PMC12090073.xml",
+      "sha256": "8e690172571e2be64c220835d638eda0bb3d82923a57a06a043ccc4d76a31304",
+      "evidence_type": "systematic_review_fulltext"
+    },
+    {
+      "id": "review_af_lin2023",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10727327/fullTextXML",
+      "title": "Efficacy and Safety of Direct Oral Anticoagulants for Stroke Prevention in Older Patients With Atrial Fibrillation: A Network Meta-Analysis of Randomized Controlled Trials",
+      "accessed_at": "2026-09-12T05:29:07Z",
+      "local_path": "reference/fetched/fulltext_PMC10727327.xml",
+      "sha256": "23207b1f1e65351c5e469ea6f318c2820d3c7fb6adeea71a8ab6411a398811c4",
+      "evidence_type": "systematic_review_fulltext"
+    },
+    {
+      "id": "review_trop_nomura2022",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9168511/fullTextXML",
+      "title": "Performance of the 0-Hour/1-Hour Algorithm for Diagnosing Myocardial Infarction in Patients With Chest Pain in the Emergency Department — A Systematic Review and Meta-Analysis",
+      "accessed_at": "2026-09-12T05:29:09Z",
+      "local_path": "reference/fetched/fulltext_PMC9168511.xml",
+      "sha256": "237e0f192679425ba28b42bc670a94700b96006902edb89a3fb2cf57a34c05f2",
+      "evidence_type": "systematic_review_fulltext"
+    },
+    {
+      "id": "bib_ncbi_sepsis",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=31677537,30704260,32059682,35227959,34612848,25277635,31731173,33206570,35387608,40241840,36018257,28820036,24747036,40329359,39865207",
+      "title": "NCBI esummary JSON batch: sepsis originals and source reviews",
+      "accessed_at": "2026-09-12T05:32:24Z",
+      "local_path": "reference/fetched/ncbi_sepsis_esummary.json",
+      "sha256": "f521399e83f625bce2c34aa68e7efdd3830fbef8d4bd263e69b81d3429e6996d",
+      "evidence_type": "bibliographic_crosscheck"
+    },
+    {
+      "id": "bib_ncbi_af",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=21870978,19717844,24251359,21830957,22664783,23929423,33196155,34449183,36335915,36335914,31704740,30883055,40395561,38014696",
+      "title": "NCBI esummary JSON batch: AF originals and source reviews",
+      "accessed_at": "2026-09-12T05:32:25Z",
+      "local_path": "reference/fetched/ncbi_af_esummary.json",
+      "sha256": "89bd608d8d35b718d0da9f4f1d6d5ec0d2e8c6b68192d645c52cd49c3b5ea257",
+      "evidence_type": "bibliographic_crosscheck"
+    },
+    {
+      "id": "bib_ncbi_trop",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=26699605,27754881,28283497,30169752,29101287,28500753,28986063,35774074",
+      "title": "NCBI esummary JSON batch: troponin originals and source review",
+      "accessed_at": "2026-09-12T05:32:26Z",
+      "local_path": "reference/fetched/ncbi_trop_esummary.json",
+      "sha256": "ff1ad306ee643437e95e3c9f7a9bb578e9901e124c22dd210a12c033f117e9fa",
+      "evidence_type": "bibliographic_crosscheck"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "sepsis_timing",
+      "question": "In adults with sepsis or septic shock, does earlier versus later initiation of norepinephrine/vasopressors change mortality? Clinical original studies (randomized and observational) that compare timing, not solely drug-versus-drug.",
+      "date_scope": {
+        "mindate": "1900/01/01",
+        "maxdate": "2025/12/31"
+      },
+      "reference_items": [
+        {
+          "id": "elbouhy-2019-early-norepinephrine",
+          "pmid": "31677537",
+          "doi": "10.1016/j.arcmed.2019.10.003",
+          "title": "Early Use of Norepinephrine Improves Survival in Septic Shock: Earlier than Early.",
+          "year": 2019,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1 (Design of included studies), row Elbouhy et al., 2019 [18], RCT, early vs late norepinephrine; also Ma et al. 2025 Table 1 row Elbouhy, 2019 [15].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/31677537/"
+        },
+        {
+          "id": "permpikul-2019-censer",
+          "pmid": "30704260",
+          "doi": "10.1164/rccm.201806-1034OC",
+          "title": "Early Use of Norepinephrine in Septic Shock Resuscitation (CENSER). A Randomized Trial.",
+          "year": 2019,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Permpikul et al., 2019 [17], RCT CENSER, early vs late norepinephrine; also Ma et al. 2025 Table 1 row Permpikul, 2019 [16].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/30704260/"
+        },
+        {
+          "id": "ospina-tascon-2020-early-norepinephrine",
+          "pmid": "32059682",
+          "doi": "10.1186/s13054-020-2756-3",
+          "title": "Effects of very early start of norepinephrine in patients with septic shock: a propensity score-based analysis.",
+          "year": 2020,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Ospina-Tascon et al., 2020 [19], prospective+PSM, norepinephrine start ≤60 vs >60 min; also Ma et al. 2025 Table 1 row Ospina-Tascón, 2020 [18].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/32059682/"
+        },
+        {
+          "id": "xu-2022-early-norepinephrine",
+          "pmid": "35227959",
+          "doi": "10.1016/j.ajem.2022.01.063",
+          "title": "Early initiation of norepinephrine in patients with septic shock: A propensity score-based analysis.",
+          "year": 2022,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Xu et al., 2022 [9], retrospective+PSM, norepinephrine <3 h vs ≥3 h after septic shock onset; also Ma et al. 2025 Table 1 row Xu, 2022 [19].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/35227959/"
+        },
+        {
+          "id": "yeo-2022-vasopressor-within-1h",
+          "pmid": "34612848",
+          "doi": "10.1097/CCM.0000000000005363",
+          "title": "Vasopressor Initiation Within 1 Hour of Fluid Loading Is Associated With Increased Mortality in Septic Shock Patients: Analysis of National Registry Data.",
+          "year": 2022,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Yeo et al., 2022 [10], retrospective+PSM, vasopressor ≤60 vs >60 min after first fluid bolus; also Ma et al. 2025 Table 1 row Yeo, 2022 [6].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/34612848/"
+        },
+        {
+          "id": "bai-2014-early-delayed-norepinephrine",
+          "pmid": "25277635",
+          "doi": "10.1186/s13054-014-0532-y",
+          "title": "Early versus delayed administration of norepinephrine in patients with septic shock.",
+          "year": 2014,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Bai et al., 2014 [20], retrospective, norepinephrine <2 h vs ≥2 h after septic shock onset; also Ma et al. 2025 Table 1 row Bai, 2014 [4].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/25277635/"
+        },
+        {
+          "id": "colon-hidalgo-2020-delayed-vasopressor",
+          "pmid": "31731173",
+          "doi": "10.1016/j.jcrc.2019.11.004",
+          "title": "Delayed vasopressor initiation is associated with increased mortality in patients with septic shock.",
+          "year": 2020,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Colon Hidalgo et al., 2020 [21], retrospective, vasopressor within 6 h vs after 6 h of MAP <65 mmHg; also Ma et al. 2025 Table 1 row Hidalgo, 2020 [5].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/31731173/"
+        },
+        {
+          "id": "kang-2020-norepinephrine-administration-time",
+          "pmid": "33206570",
+          "doi": "10.1177/2058738420950583",
+          "title": "Effect of norepinephrine combined with sodium phosphocreatine on cardiac function and prognosis of patients with septic shock.",
+          "year": 2020,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Kang et al., 2020 [12], retrospective, listed as early <3 h vs after 3 h. Europe PMC abstract also reports NE at 1 h vs 2 h vs 3 h after fluid infusion (timing comparison present, plus a NE+phosphocreatine arm).",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/33206570/"
+        },
+        {
+          "id": "jouffroy-2022-prehospital-norepinephrine",
+          "pmid": "35387608",
+          "doi": "10.1186/s12879-022-07337-y",
+          "title": "Prehospital norepinephrine administration reduces 30-day mortality among septic shock patients.",
+          "year": 2022,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Jouffroy et al., 2022 [11], prospective, pre-hospital vs no pre-hospital norepinephrine; also Ma et al. 2025 Table 1 row Jouffroy, 2022 [20].",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/35387608/"
+        },
+        {
+          "id": "li-2025-norepinephrine-timing-cohort",
+          "pmid": "40241840",
+          "doi": "10.1016/j.jointm.2024.10.002",
+          "title": "Effect of timing of norepinephrine administration on prognosis of patients with septic shock: A prospective cohort study.",
+          "year": 2025,
+          "source_ref": "review_sepsis_shi2025",
+          "inclusion_reason": "Shi et al. Crit Care 2025 Table 1, row Li et al., 2024 [22] (bibliographic year 2025), prospective cohort, norepinephrine ≤1 h vs >1 h after septic shock onset.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/40241840/"
+        },
+        {
+          "id": "reardon-2014-early-vasopressin",
+          "pmid": "24747036",
+          "doi": "10.1016/j.jcrc.2014.03.005",
+          "title": "Early vasopressin reduces incidence of new onset arrhythmias.",
+          "year": 2014,
+          "source_ref": "review_sepsis_ma2025",
+          "inclusion_reason": "Ma et al. Ann Intensive Care 2025 Table 1 (Study characteristics for articles included), row Reardon, 2014 [14], retrospective, vasopressin within 6 h vs 6–48 h of catecholamine initiation.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/24747036/"
+        },
+        {
+          "id": "hammond-2019-early-vasopressin-addition",
+          "pmid": "28820036",
+          "doi": "10.1177/0885066617725255",
+          "title": "Efficacy and Safety of the Early Addition of Vasopressin to Norepinephrine in Septic Shock.",
+          "year": 2019,
+          "source_ref": "review_sepsis_ma2025",
+          "inclusion_reason": "Ma et al. Ann Intensive Care 2025 Table 1, row Hammond, 2019 [17], retrospective, early addition of vasopressin (table times 127.8 min vs 28.6 h) to norepinephrine.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/28820036/"
+        },
+        {
+          "id": "rydz-2022-early-vasopressin",
+          "pmid": "36018257",
+          "doi": "10.1097/SHK.0000000000001978",
+          "title": "EARLY INITIATION OF VASOPRESSIN REDUCES ORGAN FAILURE AND MORTALITY IN SEPTIC SHOCK.",
+          "year": 2022,
+          "source_ref": "review_sepsis_ma2025",
+          "inclusion_reason": "Ma et al. Ann Intensive Care 2025 Table 1, row Rydz, 2022 [21], retrospective, vasopressin within 7 h vs after 7 h of norepinephrine initiation.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/36018257/"
+        }
+      ]
+    },
+    {
+      "case_id": "af_anticoag",
+      "question": "In adults with nonvalvular atrial fibrillation, does oral anticoagulation versus placebo, antiplatelet therapy, or another anticoagulant change stroke or systemic embolism? Original randomized trials preferred.",
+      "date_scope": {
+        "mindate": "1900/01/01",
+        "maxdate": "2025/12/31"
+      },
+      "reference_items": [
+        {
+          "id": "granger-2011-aristotle",
+          "pmid": "21870978",
+          "doi": "10.1056/NEJMoa1107039",
+          "title": "Apixaban versus warfarin in patients with atrial fibrillation.",
+          "year": 2011,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1 (Characteristics of Included Studies), row Granger et al. 2011 [19], apixaban vs VKA, extracted outcome SSE; also Lin et al. JAHA 2023 Table 1 trial ARISTOTLE.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/21870978/"
+        },
+        {
+          "id": "connolly-2009-re-ly",
+          "pmid": "19717844",
+          "doi": "10.1056/NEJMoa0905561",
+          "title": "Dabigatran versus warfarin in patients with atrial fibrillation.",
+          "year": 2009,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Connolly et al. 2009 [20], dabigatran vs VKA, SSE; also Lin et al. JAHA 2023 Table 1 trial RE-LY.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/19717844/"
+        },
+        {
+          "id": "giugliano-2013-engage-af-timi48",
+          "pmid": "24251359",
+          "doi": "10.1056/NEJMoa1310907",
+          "title": "Edoxaban versus warfarin in patients with atrial fibrillation.",
+          "year": 2013,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Giugliano et al. 2013 [21], edoxaban vs VKA, SSE; also Lin et al. JAHA 2023 Table 1 trial ENGAGE AF-TIMI 48.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/24251359/"
+        },
+        {
+          "id": "patel-2011-rocket-af",
+          "pmid": "21830957",
+          "doi": "10.1056/NEJMoa1009638",
+          "title": "Rivaroxaban versus warfarin in nonvalvular atrial fibrillation.",
+          "year": 2011,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Patel et al. 2011 [22], rivaroxaban vs VKA, SSE; also Lin et al. JAHA 2023 Table 1 trial ROCKET AF.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/21830957/"
+        },
+        {
+          "id": "hori-2012-j-rocket-af",
+          "pmid": "22664783",
+          "doi": "10.1253/circj.cj-12-0454",
+          "title": "Rivaroxaban vs. warfarin in Japanese patients with atrial fibrillation – the J-ROCKET AF study –.",
+          "year": 2012,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Hori et al. 2012 [23], rivaroxaban vs VKA, SSE; also Lin et al. JAHA 2023 Table 1 trial J-ROCKET AF.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/22664783/"
+        },
+        {
+          "id": "mao-2014-rivaroxaban-china-af",
+          "pmid": "23929423",
+          "doi": "10.1177/1708538113490423",
+          "title": "Prevention of stroke and systemic embolism with rivaroxaban compared with warfarin in Chinese patients with atrial fibrillation.",
+          "year": 2014,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Mao et al. 2013 [24] (bibliographic year 2014), rivaroxaban vs VKA, SSE.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/23929423/"
+        },
+        {
+          "id": "guimaraes-2020-river",
+          "pmid": "33196155",
+          "doi": "10.1056/NEJMoa2029603",
+          "title": "Rivaroxaban in Patients with Atrial Fibrillation and a Bioprosthetic Mitral Valve.",
+          "year": 2020,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Guimarães et al. 2020 [25], rivaroxaban vs VKA, SSE extracted. Population is AF with bioprosthetic mitral valve, not nonvalvular AF as specified for this case.",
+          "eligibility": "out_of_scope",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/33196155/"
+        },
+        {
+          "id": "van-mieghem-2021-envisage-tavi-af",
+          "pmid": "34449183",
+          "doi": "10.1056/NEJMoa2111016",
+          "title": "Edoxaban versus Vitamin K Antagonist for Atrial Fibrillation after TAVR.",
+          "year": 2021,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Mieghem et al. 2021 [26], edoxaban vs VKA after TAVR; also Lin et al. JAHA 2023 Table 1 ENVISAGE-TAVI AF. Post-TAVR population is outside the nonvalvular AF case definition.",
+          "eligibility": "out_of_scope",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/34449183/"
+        },
+        {
+          "id": "reinecke-2023-axadia-afnet8",
+          "pmid": "36335915",
+          "doi": "10.1161/CIRCULATIONAHA.122.062779",
+          "title": "A Randomized Controlled Trial Comparing Apixaban With the Vitamin K Antagonist Phenprocoumon in Patients on Chronic Hemodialysis: The AXADIA-AFNET 8 Study.",
+          "year": 2023,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Reinecke et al. 2023 [27], apixaban vs VKA in AF on haemodialysis, CHA2DS2-VASc ≥2, SSE extracted.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/36335915/"
+        },
+        {
+          "id": "pokorney-2022-renal-af",
+          "pmid": "36335914",
+          "doi": "10.1161/CIRCULATIONAHA.121.054990",
+          "title": "Apixaban for Patients With Atrial Fibrillation on Hemodialysis: A Multicenter Randomized Controlled Trial.",
+          "year": 2022,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row Pokorney et al. 2022 [28], apixaban vs VKA in AF on haemodialysis, SSE extracted.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/36335914/"
+        },
+        {
+          "id": "de-vriese-2020-rivaroxaban-hemodialysis-af",
+          "pmid": "31704740",
+          "doi": "10.1681/ASN.2019060579",
+          "title": "Multicenter Randomized Controlled Trial of Vitamin K Antagonist Replacement by Rivaroxaban with or without Vitamin K2 in Hemodialysis Patients with Atrial Fibrillation: the Valkyrie Study.",
+          "year": 2020,
+          "source_ref": "review_af_duy2025",
+          "inclusion_reason": "Duy et al. Eur Cardiol 2025 Table 1, row De Vriese et al. 2020 [29], rivaroxaban vs VKA in AF on haemodialysis, SSE extracted. NCBI title is the Valkyrie hemodialysis RCT; Europe PMC title matched PMID 31704740.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/31704740/"
+        },
+        {
+          "id": "lopes-2019-augustus",
+          "pmid": "30883055",
+          "doi": "10.1056/NEJMoa1817083",
+          "title": "Antithrombotic Therapy after Acute Coronary Syndrome or PCI in Atrial Fibrillation.",
+          "year": 2019,
+          "source_ref": "review_af_lin2023",
+          "inclusion_reason": "Lin et al. JAHA 2023 Table 1 (Study-Level Characteristics of Included RCTs), row AUGUSTUS [18], apixaban vs any VKA, efficacy outcome stroke or systemic embolism extracted. NVAF with ACS/PCI rather than unselected NVAF.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/30883055/"
+        }
+      ]
+    },
+    {
+      "case_id": "troponin_ed",
+      "question": "In adults in the emergency department with suspected acute coronary syndrome, what is the diagnostic accuracy of high-sensitivity cardiac troponin rule-out/rule-in algorithms for acute myocardial infarction? Original diagnostic accuracy cohorts; exclude prognosis-only studies and conventional assays.",
+      "date_scope": {
+        "mindate": "1900/01/01",
+        "maxdate": "2025/12/31"
+      },
+      "reference_items": [
+        {
+          "id": "jaeger-2016-hs-ctni-0-1h",
+          "pmid": "26699605",
+          "doi": "10.1016/j.ahj.2015.07.022",
+          "title": "One-hour rule-in and rule-out of acute myocardial infarction using high-sensitivity cardiac troponin I.",
+          "year": 2016,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 1 (hs-cTnI studies), row Jaeger et al [21], 2016, Siemens Vista 0/1-h algorithm, ED suspected AMI diagnostic accuracy. Mapped to Am Heart J 2016 PMID 26699605 (not the 2015 same-title papers, which were not the cited year/sample).",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/26699605/"
+        },
+        {
+          "id": "pickering-2016-esc-0-1h",
+          "pmid": "27754881",
+          "doi": "10.1161/CIRCULATIONAHA.116.022677",
+          "title": "Assessment of the European Society of Cardiology 0-Hour/1-Hour Algorithm to Rule-Out and Rule-In Acute Myocardial Infarction.",
+          "year": 2016,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 1 (hs-cTnI) and Table 2 (hs-cTnT), row Pickering et al [17], 2016, ESC 0-h/1-h algorithm, n=2222.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/27754881/"
+        },
+        {
+          "id": "boeddinghaus-2017-four-ruleout-strategies",
+          "pmid": "28283497",
+          "doi": "10.1161/CIRCULATIONAHA.116.025661",
+          "title": "Direct Comparison of 4 Very Early Rule-Out Strategies for Acute Myocardial Infarction Using High-Sensitivity Cardiac Troponin I.",
+          "year": 2017,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 1 (hs-cTnI), row Boeddinghaus et al [22], 2017, ARCHITECT hs-cTnI ESC 0-h/1-h algorithm, n=2828.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/28283497/"
+        },
+        {
+          "id": "boeddinghaus-2018-age-esc-0-1h",
+          "pmid": "30169752",
+          "doi": "10.1093/eurheartj/ehy514",
+          "title": "Impact of age on the performance of the ESC 0/1h-algorithms for early diagnosis of myocardial infarction.",
+          "year": 2018,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 1 (hs-cTnI) and Table 2 (hs-cTnT), row Boeddinghaus et al [16], 2018, ESC 0-h/1-h algorithm stratified by age.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/30169752/"
+        },
+        {
+          "id": "twerenbold-2018-renal-0-1h",
+          "pmid": "29101287",
+          "doi": "10.1161/CIRCULATIONAHA.117.028901",
+          "title": "0/1-Hour Triage Algorithm for Myocardial Infarction in Patients With Renal Dysfunction.",
+          "year": 2018,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 1 (hs-cTnI) and Table 2 (hs-cTnT), row Twerenbold et al [18], 2018, 0/1-h algorithm in renal dysfunction and normal renal function subgroups.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/29101287/"
+        },
+        {
+          "id": "mokhtari-2017-0-1h-early-discharge",
+          "pmid": "28500753",
+          "doi": "10.1111/acem.13224",
+          "title": "A 0-Hour/1-Hour Protocol for Safe, Early Discharge of Chest Pain Patients.",
+          "year": 2017,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 2 (hs-cTnT studies), row Mokhtari et al [19], 2017, Roche hs-cTnT ESC 0-h/1-h algorithm, n=1167.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/28500753/"
+        },
+        {
+          "id": "shiozaki-2017-hs-ctnt-asian-0-1h",
+          "pmid": "28986063",
+          "doi": "10.1016/j.ijcard.2017.09.009",
+          "title": "Utility of the 0-hour/1-hour high-sensitivity cardiac troponin T algorithm in Asian patients with suspected non-ST elevation myocardial infarction.",
+          "year": 2017,
+          "source_ref": "review_trop_nomura2022",
+          "inclusion_reason": "Nomura et al. Circ Rep 2022 Table 2 (hs-cTnT studies), row Shiozaki et al [20], 2017, Roche fifth-generation hs-cTnT ESC 0-h/1-h algorithm, n=413.",
+          "eligibility": "eligible",
+          "review_status": "reviewed",
+          "bibliographic_url": "https://pubmed.ncbi.nlm.nih.gov/28986063/"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "raw_files_retained_locally": {
+    "diagnostic-augustus.xml": "b5884e32670eab154347516c3453328aaf28835b522d31ab7da87c18e74d1397",
+    "sample-metadata.xml": "16e5d88cc433ecc586ac07d6ec0e9b7a7c92091607877a86cd79890eb716c12f",
+    "sample-records.json": "660b7cde4d36aa15c3124e0315f64fc73d9f15908f93cd4ad337614762739934",
+    "screening-grok-response.json": "89dac0156a034be4588d77a24c764cf919bc49ed8b6ebc304abbd309e9674976"
+  },
+  "raw_abstracts_and_review_xml": "not included in committed/handoff evidence; bibliographic titles, short screening excerpts and original hashes retained",
+  "screening_route": {
+    "backend": "grok",
+    "model": "grok-4.6",
+    "effort": "medium",
+    "run_id": "20260913-073801-258c",
+    "verdict": "ok",
+    "integrity": "unavailable",
+    "exit_code": 0,
+    "skill_rev": "2"
+  },
+  "integrity_note": "Non-Git research directory; no source-write trust inferred. Host verified raw-response SHA, all40 output IDs, all59 final IDs, exact supporting excerpts, all11 HTTP response hashes and unchanged frozen protocol."
+}

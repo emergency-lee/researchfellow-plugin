@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Documented the AUGUSTUS outcome-block omission with frozen AF query comparisons,
+  complete ID evidence and60 screening entries (59 papers). Added known-miss block
+  diagnostics and screening-priority guidance. No runtime change or global recall claim;
+  see docs/search-followup-2026-09-13.md.
+
 ## 0.7.0 - 2026-09-12
 
 ### Added

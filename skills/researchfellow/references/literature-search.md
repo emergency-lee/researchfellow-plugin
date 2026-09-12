@@ -57,6 +57,21 @@ rerun affected queries; do not overfit a query solely to a small seed set. If no
 seed set exists, say the known-item check is unavailable. Never claim 100% recall from
 seed recovery alone.
 
+For a missed known paper, keep ID-targeted diagnostics separate from retrieval: check
+index presence under the same dates, then intersect that ID with each unchanged concept
+block and the full query. Preserve returned translation and warnings. A diagnostic hit
+is not a search hit; removing a restrictive block starts a new version/output. For
+example, the AF followup found an outcome-block miss even though population,
+intervention and design matched. Count additional screening work as well as recovery.
+
+Use publication-type filters as screening-priority candidates unless their exclusions
+are justified for the question. Recovering every paper in a small known set does not
+validate a filter: original subgroup reports can be absent from its actual ID set.
+Do not infer exclusion solely from literal metadata labels because field expansion
+matters. Retain and report the unprioritized remainder, sample both result sets under
+fixed criteria, and leave ambiguous endpoints unresolved. Acronyms such as AF and
+standalone route-of-administration terms need clinical disambiguation.
+
 Trace both **backward** (references cited by a seed) and **forward** (papers citing the
 seed). Preserve the directed edge, provider and accessed date. Start with relevant
 landmark/recent papers and reviews, and include contradictory findings rather than only

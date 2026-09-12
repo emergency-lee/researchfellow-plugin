@@ -1,0 +1,578 @@
+{
+  "criteria_source": "protocol-frozen.json",
+  "review": "Host read all59 records; candidate40 initial Grok4.6/medium blinded to arm;2 host uncertainty corrections retained; no external clinical expert/fulltext adjudication",
+  "sample_selection": {
+    "baseline": [
+      "16224085",
+      "34417050",
+      "40163159",
+      "22696335",
+      "23899913",
+      "41238094",
+      "40395561",
+      "40888686",
+      "27870603",
+      "27957157",
+      "29129251",
+      "26763225",
+      "11564387",
+      "27595682",
+      "28577840",
+      "23322135",
+      "32186922",
+      "36636998",
+      "19452012",
+      "36619818"
+    ],
+    "sensitive_no_outcome": [
+      "12941677",
+      "31544895",
+      "39190578",
+      "35395931",
+      "20088935",
+      "39225267",
+      "22305462",
+      "36349968",
+      "38965203",
+      "37021198",
+      "35521808",
+      "36065821",
+      "25711953",
+      "25791094",
+      "26988871",
+      "24775381",
+      "10440565",
+      "25513965",
+      "26369340",
+      "37605953"
+    ],
+    "indexed_rct_no_outcome": [
+      "11564387",
+      "39918467",
+      "19845524",
+      "22374183",
+      "27207971",
+      "27349698",
+      "28865890",
+      "25925842",
+      "9106572",
+      "26951208",
+      "27979041",
+      "21172721",
+      "34128075",
+      "15619132",
+      "17515584",
+      "9554801",
+      "31698965",
+      "31806216",
+      "16019795",
+      "28417897"
+    ]
+  },
+  "summary": {
+    "baseline": {
+      "not_relevant": 17,
+      "unresolved": 1,
+      "relevant": 2
+    },
+    "sensitive_no_outcome": {
+      "not_relevant": 18,
+      "relevant": 2
+    },
+    "indexed_rct_no_outcome": {
+      "not_relevant": 13,
+      "unresolved": 4,
+      "relevant": 3
+    }
+  },
+  "corrections": [
+    {
+      "pmid": "25925842",
+      "from": "not_relevant",
+      "to": "unresolved",
+      "reason": "Original dose-group comparison reports no thromboembolic events; abstract does not specify stroke/systemic subtype, so cannot label definitively irrelevant from metadata.",
+      "evidence_quote": "No major bleeding or thromboembolic events occurred in any treatment group."
+    },
+    {
+      "pmid": "31806216",
+      "from": "relevant",
+      "to": "unresolved",
+      "reason": "Thromboembolic composite is reported but abstract does not define its stroke/systemic embolism components. Apply same uncertainty rule as AUGUSTUS secondary and ENSURE-AF.",
+      "evidence_quote": "the main efficacy outcome was the composite of death, thromboembolic events, or unplanned revascularization"
+    }
+  ],
+  "rows": [
+    {
+      "pmid": "9106572",
+      "classification": "not_relevant",
+      "reason": "RCT of sotalol versus placebo for cardiopulmonary exercise performance in AF, not an oral anticoagulant contrast and no stroke or systemic embolism outcome.",
+      "evidence_quote": "These parameters were not significantly affected by sotalol used for rate control.",
+      "title": "Oxygen uptake kinetics and cardiopulmonary performance in lone atrial fibrillation and the effects of sotalol.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/9106572/"
+    },
+    {
+      "pmid": "9554801",
+      "classification": "not_relevant",
+      "reason": "Cilostazol chronotropy in bradyarrhythmias; not oral anticoagulation versus a declared comparator for stroke or systemic embolism.",
+      "evidence_quote": "cilostazol had a beneficial positive chronotropic effect in patients with bradyarrhythmias",
+      "title": "Chronotropic effects of cilostazol, a new antithrombotic agent, in patients with bradyarrhythmias.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/9554801/"
+    },
+    {
+      "pmid": "10440565",
+      "classification": "not_relevant",
+      "reason": "Protocol/design paper for PATAF; primary results are not reported in this record.",
+      "evidence_quote": "the PATAF trial study design",
+      "title": "Primary prevention of arterial thromboembolism in nonrheumatic atrial fibrillation: the PATAF trial study design.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/10440565/"
+    },
+    {
+      "pmid": "11564387",
+      "classification": "not_relevant",
+      "reason": "RCT of propafenone and sotalol versus placebo for sinus-rhythm maintenance, not an anticoagulant treatment comparison for stroke or systemic embolism.",
+      "evidence_quote": "long-term efficacy and safety of propafenone and sotalol in maintaining sinus rhythm",
+      "title": "Long-term efficacy and safety of propafenone and sotalol for the maintenance of sinus rhythm after conversion of recurrent symptomatic atrial fibrillation.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/11564387/"
+    },
+    {
+      "pmid": "12941677",
+      "classification": "not_relevant",
+      "reason": "Observational risk-score derivation with warfarin users censored; does not evaluate anticoagulant regimen effect on stroke or systemic embolism.",
+      "evidence_quote": "Risk scores for stroke (ischemic or hemorrhagic) and stroke or death were developed with censoring when warfarin initiation occurred",
+      "title": "A risk score for predicting stroke or death in individuals with new-onset atrial fibrillation in the community: the Framingham Heart Study.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12941677/"
+    },
+    {
+      "pmid": "15619132",
+      "classification": "not_relevant",
+      "reason": "RCT of flecainide oral formulations for cardioversion pharmacokinetics, not anticoagulation for stroke or systemic embolism.",
+      "evidence_quote": "absorption kinetics and pharmacodynamics of two oral formulations of flecainide",
+      "title": "Absorption kinetics and pharmacodynamics of two oral dosage forms of flecainide in patients with an episode of paroxysmal atrial fibrillation.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/15619132/"
+    },
+    {
+      "pmid": "16019795",
+      "classification": "not_relevant",
+      "reason": "Phase I safety trial of montmorillonite clay for aflatoxin exposure, not atrial fibrillation anticoagulation.",
+      "evidence_quote": "relative safety of NS clay in human subjects and will serve as a basis for long-term human trials in populations at high risk for aflatoxicosis",
+      "title": "Short-term safety evaluation of processed calcium montmorillonite clay (NovaSil) in humans.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16019795/"
+    },
+    {
+      "pmid": "16224085",
+      "classification": "not_relevant",
+      "reason": "정맥 heparin 급성 뇌경색 치료; NVAF 경구 항응고 비교 아님",
+      "evidence_quote": "intravenous heparin sodium or saline",
+      "title": "Intravenous heparin started within the first 3 hours after onset of symptoms as a treatment for acute nonlacunar hemispheric cerebral infarctions.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/16224085/"
+    },
+    {
+      "pmid": "17515584",
+      "classification": "not_relevant",
+      "reason": "RCT of decision-aid format among patients without known AF; outcomes are comprehension and stated treatment choice, not clinical stroke or embolism under assigned anticoagulation.",
+      "evidence_quote": "Patients aged 65 years or older without known atrial fibrillation and not currently taking warfarin were included.",
+      "title": "Influence of decision aids on patient preferences for anticoagulant therapy: a randomized trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/17515584/"
+    },
+    {
+      "pmid": "19452012",
+      "classification": "not_relevant",
+      "reason": "2007년 뇌졸중시험 리뷰",
+      "evidence_quote": "This article reviews",
+      "title": "Randomized clinical stroke trials in 2007.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19452012/"
+    },
+    {
+      "pmid": "19845524",
+      "classification": "unresolved",
+      "reason": "Title names dabigatran versus warfarin in AF, but the supplied abstract is empty so stroke or systemic embolism outcomes cannot be established from this record.",
+      "evidence_quote": "Dabigatran versus Warfarin in patients with atrial fibrillation. Results of the RE-LY study",
+      "title": "[Dabigatran versus Warfarin in patients with atrial fibrillation. Results of the RE-LY study].",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/19845524/"
+    },
+    {
+      "pmid": "20088935",
+      "classification": "not_relevant",
+      "reason": "RCT of YM150 versus enoxaparin for venous thromboembolism after hip arthroplasty, not nonvalvular AF stroke or systemic embolism.",
+      "evidence_quote": "YM150 for the prevention of VTE following elective total hip arthroplasty",
+      "title": "Prevention of venous thromboembolism with an oral factor Xa inhibitor, YM150, after total hip arthroplasty. A dose finding study (ONYX-2).",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/20088935/"
+    },
+    {
+      "pmid": "21172721",
+      "classification": "not_relevant",
+      "reason": "Phase II feasibility RCT of AZD0837 versus standard therapy; reported endpoints are dropout, compliance, bleeding, and coagulation biomarkers, not stroke or systemic embolism.",
+      "evidence_quote": "by evaluation of dropout rates and compliance",
+      "title": "Oral direct thrombin inhibitor AZD0837 for the prevention of stroke and systemic embolism in patients with non-valvular atrial fibrillation: a Phase II study of AZD0837 in patients who are appropriate for but unable or unwilling to take vitamin K antagonist therapy.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/21172721/"
+    },
+    {
+      "pmid": "22305462",
+      "classification": "relevant",
+      "reason": "Prespecified randomized subgroup of apixaban versus aspirin in AF retains the anticoagulant-versus-antiplatelet contrast with stroke or systemic embolism as the efficacy outcome.",
+      "evidence_quote": "The primary efficacy outcome was stroke or systemic embolism",
+      "title": "Apixaban versus aspirin in patients with atrial fibrillation and previous stroke or transient ischaemic attack: a predefined subgroup analysis from AVERROES, a randomised trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/22305462/"
+    },
+    {
+      "pmid": "22374183",
+      "classification": "not_relevant",
+      "reason": "RE-LY biomarker substudy relates troponin and NT-proBNP to events; the oral anticoagulant treatment contrast is not the comparison.",
+      "evidence_quote": "Elevations of troponin I and NT-proBNP are common in patients with AF and independently related to increased risks of stroke and mortality.",
+      "title": "Cardiac biomarkers are associated with an increased risk of stroke and death in patients with atrial fibrillation: a Randomized Evaluation of Long-term Anticoagulation Therapy (RE-LY) substudy.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/22374183/"
+    },
+    {
+      "pmid": "22696335",
+      "classification": "not_relevant",
+      "reason": "동율동 심부전 체계적 고찰; AF 원저 비교 아님",
+      "evidence_quote": "sinus rhythm",
+      "title": "Anticoagulation versus placebo for heart failure in sinus rhythm.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/22696335/"
+    },
+    {
+      "pmid": "23322135",
+      "classification": "not_relevant",
+      "reason": "ESRD/AF 항응고 리뷰",
+      "evidence_quote": "This review examines",
+      "title": "Anticoagulants in patients with atrial fibrillation and end-stage renal disease.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23322135/"
+    },
+    {
+      "pmid": "23899913",
+      "classification": "not_relevant",
+      "reason": "AF 검출 모니터링 비교; 항응고 치료 효과 비교 아님",
+      "evidence_quote": "Primary outcome was detection of AF at 14 days",
+      "title": "Noninvasive cardiac event monitoring to detect atrial fibrillation after ischemic stroke: a randomized, controlled trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23899913/"
+    },
+    {
+      "pmid": "24775381",
+      "classification": "not_relevant",
+      "reason": "Single-arm left atrial appendage device series, not an oral anticoagulant regimen comparison.",
+      "evidence_quote": "after closure of left atrial appendage with the Amplatzer cardiac plug",
+      "title": "Immediate and one-year results in 35 consecutive patients after closure of left atrial appendage with the Amplatzer cardiac plug.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/24775381/"
+    },
+    {
+      "pmid": "25513965",
+      "classification": "not_relevant",
+      "reason": "Protocol/rationale paper only; no completed outcome comparison, and the stated primary endpoint is bleeding.",
+      "evidence_quote": "Rationale and design of MANJUSRI trial",
+      "title": "Rationale and design of MANJUSRI trial: a randomized, open-label, active-controlled multicenter study to evaluate the safety of combined therapy with ticagrelor and warfarin in AF subjects after PCI-eS.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25513965/"
+    },
+    {
+      "pmid": "25711953",
+      "classification": "not_relevant",
+      "reason": "Meta-analysis of left atrial appendage occlusion rather than an original anticoagulant regimen comparison.",
+      "evidence_quote": "a meta-analysis of the safety and efficacy of LAAO in comparison with standard therapy",
+      "title": "Left atrial appendage occlusion for prevention of stroke in nonvalvular atrial fibrillation: a meta-analysis.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25711953/"
+    },
+    {
+      "pmid": "25791094",
+      "classification": "not_relevant",
+      "reason": "Systematic review and meta-analysis, not an original trial or original comparative observational study.",
+      "evidence_quote": "A systematic review and meta-analysis of the literature",
+      "title": "Efficacy and safety of direct oral anticoagulants in patients undergoing cardioversion for atrial fibrillation: A systematic review and meta-analysis of the literature.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25791094/"
+    },
+    {
+      "pmid": "25925842",
+      "classification": "unresolved",
+      "reason": "Original dose-group comparison reports no thromboembolic events; abstract does not specify stroke/systemic subtype, so cannot label definitively irrelevant from metadata.",
+      "evidence_quote": "No major bleeding or thromboembolic events occurred in any treatment group.",
+      "title": "Short-Term Safety and Plasma Concentrations of Edoxaban in Japanese Patients With Non-Valvular Atrial Fibrillation and Severe Renal Impairment.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/25925842/"
+    },
+    {
+      "pmid": "26369340",
+      "classification": "not_relevant",
+      "reason": "Narrative drug review, not an original comparative study.",
+      "evidence_quote": "Edoxaban: a review in nonvalvular atrial fibrillation",
+      "title": "Edoxaban: a review in nonvalvular atrial fibrillation.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26369340/"
+    },
+    {
+      "pmid": "26763225",
+      "classification": "not_relevant",
+      "reason": "ICM 검출시험; 항응고 효과 비교 아님",
+      "evidence_quote": "Patients with prior cryptogenic stroke were randomized to control",
+      "title": "Uncovering Atrial Fibrillation Beyond Short-Term Monitoring in Cryptogenic Stroke Patients: Three-Year Results From the Cryptogenic Stroke and Underlying Atrial Fibrillation Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26763225/"
+    },
+    {
+      "pmid": "26951208",
+      "classification": "not_relevant",
+      "reason": "Population pharmacokinetic modeling of edoxaban; no clinical stroke or systemic embolism treatment comparison.",
+      "evidence_quote": "This study characterizes the population pharmacokinetics of edoxaban",
+      "title": "Population Pharmacokinetics of Edoxaban in Patients with Non-Valvular Atrial Fibrillation in the ENGAGE AF-TIMI 48 Study, a Phase III Clinical Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26951208/"
+    },
+    {
+      "pmid": "26988871",
+      "classification": "not_relevant",
+      "reason": "Narrative review of periprocedural anticoagulant management, not an original comparison.",
+      "evidence_quote": "This review summarizes the evidence for the periprocedural management of patients receiving chronic OAC therapy",
+      "title": "Periprocedural management of patients receiving a vitamin K antagonist or a direct oral anticoagulant requiring an elective procedure or surgery.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26988871/"
+    },
+    {
+      "pmid": "27207971",
+      "classification": "relevant",
+      "reason": "Prespecified randomized subgroup of edoxaban versus warfarin in AF retains the anticoagulant contrast with stroke or systemic embolic events.",
+      "evidence_quote": "the rates of stroke/systemic embolic event were similar with edoxaban versus warfarin",
+      "title": "Efficacy and Safety of Edoxaban in Elderly Patients With Atrial Fibrillation in the ENGAGE AF-TIMI 48 Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27207971/"
+    },
+    {
+      "pmid": "27349698",
+      "classification": "relevant",
+      "reason": "Randomized subgroup of edoxaban versus warfarin across heart-failure severity retains the anticoagulant contrast with stroke or systemic embolic events.",
+      "evidence_quote": "The efficacy of edoxaban compared with warfarin in preventing stroke/SEE was similar in patients without and with HF",
+      "title": "Efficacy and safety of edoxaban compared with warfarin in patients with atrial fibrillation and heart failure: insights from ENGAGE AF-TIMI 48.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27349698/"
+    },
+    {
+      "pmid": "27595682",
+      "classification": "relevant",
+      "reason": "ROCKET AF 원저 하위분석; aspirin별 rivaroxaban/warfarin 뇌졸중·전신색전 효과 비교 유지",
+      "evidence_quote": "Relative efficacy of rivaroxaban versus warfarin was similar with and without aspirin use for both stroke/systemic embolism",
+      "title": "Use of concomitant aspirin in patients with atrial fibrillation: Findings from the ROCKET AF trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27595682/"
+    },
+    {
+      "pmid": "27870603",
+      "classification": "not_relevant",
+      "reason": "기존4시험 Bucher 간접비교; 원저 임상 비교 아님",
+      "evidence_quote": "compared according to the Bucher method",
+      "title": "Indirect Comparison of Novel Oral Anticoagulants in Women with Nonvalvular Atrial Fibrillation.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27870603/"
+    },
+    {
+      "pmid": "27957157",
+      "classification": "not_relevant",
+      "reason": "CKD에서 AF 치료 리뷰",
+      "evidence_quote": "In this review",
+      "title": "Understanding and Managing Atrial Fibrillation in Patients with Kidney Disease.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27957157/"
+    },
+    {
+      "pmid": "27979041",
+      "classification": "not_relevant",
+      "reason": "Protocol for a cardioversion versus wait-and-see rhythm-management RCT, not an anticoagulant treatment comparison.",
+      "evidence_quote": "Acute cardioversion vs a wait-and-see approach for recent-onset symptomatic atrial fibrillation",
+      "title": "Acute cardioversion vs a wait-and-see approach for recent-onset symptomatic atrial fibrillation in the emergency department: Rationale and design of the randomized ACWAS trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27979041/"
+    },
+    {
+      "pmid": "28417897",
+      "classification": "not_relevant",
+      "reason": "RCT of magnesium for gastrointestinal complications after cardiac surgery, not AF anticoagulation for stroke or embolism.",
+      "evidence_quote": "oral magnesium supplementation reduces the incidence of gastrointestinal complications following cardiac surgery",
+      "title": "Oral magnesium supplementation reduces the incidence of gastrointestinal complications following cardiac surgery: a randomized clinical trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28417897/"
+    },
+    {
+      "pmid": "28577840",
+      "classification": "not_relevant",
+      "reason": "WATCHMAN 기기 등록연구; 선언 항응고 비교 아님",
+      "evidence_quote": "patients scheduled for a WATCHMAN implant",
+      "title": "Efficacy and safety of left atrial appendage closure with WATCHMAN in patients with or without contraindication to oral anticoagulation: 1-Year follow-up outcome data of the EWOLUTION trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28577840/"
+    },
+    {
+      "pmid": "28865890",
+      "classification": "not_relevant",
+      "reason": "Natriuretic-peptide association with AF burden after ablation; amiodarone versus placebo, not anticoagulation for stroke or embolism.",
+      "evidence_quote": "Natriuretic Propeptides as Markers of Atrial Fibrillation Burden and Recurrence",
+      "title": "Natriuretic Propeptides as Markers of Atrial Fibrillation Burden and Recurrence (from the AMIO-CAT Trial).",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/28865890/"
+    },
+    {
+      "pmid": "29129251",
+      "classification": "unresolved",
+      "reason": "ENSURE-AF 무작위 치료 비교 유지되나 초록 efficacy endpoint에 뇌졸중/전신색전 구성 명시 없음",
+      "evidence_quote": "primary efficacy and safety end points",
+      "title": "The relationship of renal function to outcome: A post hoc analysis from the EdoxabaN versus warfarin in subjectS UndeRgoing cardiovErsion of Atrial Fibrillation (ENSURE-AF) study.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/29129251/"
+    },
+    {
+      "pmid": "31544895",
+      "classification": "not_relevant",
+      "reason": "Comment with empty abstract; not an original comparative study of anticoagulant effect on stroke or systemic embolism.",
+      "evidence_quote": "In search for an optimal antithrombotic regimen in patients with atrial fibrillation undergoing stenting",
+      "title": "In search for an optimal antithrombotic regimen in patients with atrial fibrillation undergoing stenting.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31544895/"
+    },
+    {
+      "pmid": "31698965",
+      "classification": "relevant",
+      "reason": "Randomized ARISTOTLE comparison of apixaban versus warfarin reporting gain in event-free time for stroke or systemic embolism.",
+      "evidence_quote": "gains in event-free time for stroke or systemic embolism, death, bleeding events",
+      "title": "Effects of apixaban compared with warfarin as gain in event-free time - a novel assessment of the results of the ARISTOTLE trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31698965/"
+    },
+    {
+      "pmid": "31806216",
+      "classification": "unresolved",
+      "reason": "Thromboembolic composite is reported but abstract does not define its stroke/systemic embolism components. Apply same uncertainty rule as AUGUSTUS secondary and ENSURE-AF.",
+      "evidence_quote": "the main efficacy outcome was the composite of death, thromboembolic events, or unplanned revascularization",
+      "title": "Dabigatran Dual Therapy Versus Warfarin Triple Therapy Post-PCI in Patients With Atrial Fibrillation and Diabetes.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31806216/"
+    },
+    {
+      "pmid": "32186922",
+      "classification": "not_relevant",
+      "reason": "성향점수 방법론 리뷰",
+      "evidence_quote": "This review describes",
+      "title": "Propensity score matching and inverse probability of treatment weighting to address confounding by indication in comparative effectiveness research of oral anticoagulants.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/32186922/"
+    },
+    {
+      "pmid": "34128075",
+      "classification": "not_relevant",
+      "reason": "Post hoc analysis of predictors of sinus rhythm after cardioversion; the anticoagulant treatment contrast for stroke or embolism is not evaluated.",
+      "evidence_quote": "we evaluated predictors of sinus rhythm at 6 weeks after planned cardioversion",
+      "title": "Predictors of sinus rhythm 6 weeks after cardioversion of atrial fibrillation: a pre-planned post hoc analysis of the X-VeRT trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34128075/"
+    },
+    {
+      "pmid": "34417050",
+      "classification": "not_relevant",
+      "reason": "생체판막 AF 메타분석; 선언 원저/NVAF 범위 밖",
+      "evidence_quote": "We conducted a meta-analysis",
+      "title": "Direct oral anticoagulants versus vitamin K antagonists in patients with atrial fibrillation and bioprosthetic valves: A meta-analysis.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34417050/"
+    },
+    {
+      "pmid": "35395931",
+      "classification": "not_relevant",
+      "reason": "Protocol for a planned systematic review and meta-analysis, not original comparative results.",
+      "evidence_quote": "protocol for a systematic review and meta-analysis",
+      "title": "The management of anticoagulants in patients with atrial fibrillation and history of falls or risk of falls: protocol for a systematic review and meta-analysis.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/35395931/"
+    },
+    {
+      "pmid": "35521808",
+      "classification": "not_relevant",
+      "reason": "Systematic review and meta-analysis, not an original trial or original comparative observational study.",
+      "evidence_quote": "a systematic review and meta-analysis",
+      "title": "Efficacy and safety of anticoagulation in thyrotoxic atrial fibrillation: a systematic review and meta-analysis.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/35521808/"
+    },
+    {
+      "pmid": "36065821",
+      "classification": "not_relevant",
+      "reason": "RCT of early versus delayed initiation of the same NOAC class after ischemic stroke, not oral anticoagulation versus placebo, antiplatelet therapy, or another anticoagulant.",
+      "evidence_quote": "efficacy and safety of early versus delayed initiation of NOAC",
+      "title": "Early Versus Delayed Non-Vitamin K Antagonist Oral Anticoagulant Therapy After Acute Ischemic Stroke in Atrial Fibrillation (TIMING): A Registry-Based Randomized Controlled Noninferiority Study.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36065821/"
+    },
+    {
+      "pmid": "36349968",
+      "classification": "not_relevant",
+      "reason": "Cost-effectiveness analysis of population AF screening, not an original anticoagulant regimen comparison for stroke or embolism.",
+      "evidence_quote": "Cost-effectiveness of population screening for atrial fibrillation",
+      "title": "Cost-effectiveness of population screening for atrial fibrillation: the STROKESTOP study.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36349968/"
+    },
+    {
+      "pmid": "36619818",
+      "classification": "relevant",
+      "reason": "NVAF/CAD edoxaban 단독/항혈소판 병용 무작위 비교; 임상 뇌졸중0건도 결과",
+      "evidence_quote": "ischemic stroke, systemic stroke, or hemorrhagic stroke in either of the groups",
+      "title": "Edoxaban Monotherapy in Nonvalvular Atrial Fibrillation Patients with Coronary Artery Disease.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36619818/"
+    },
+    {
+      "pmid": "36636998",
+      "classification": "not_relevant",
+      "reason": "신증후군 시험; AF 대상군 아님",
+      "evidence_quote": "patients with nephrotic syndrome",
+      "title": "Comparison of the prophylactic antithrombotic effect of indobufen and warfarin in patients with nephrotic syndrome: a randomized controlled trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36636998/"
+    },
+    {
+      "pmid": "37021198",
+      "classification": "not_relevant",
+      "reason": "Systematic review of prolonged cardiac monitoring for AF detection, not an original anticoagulant treatment comparison.",
+      "evidence_quote": "Prolonged cardiac monitoring for stroke prevention: A systematic review and meta-analysis",
+      "title": "Prolonged cardiac monitoring for stroke prevention: A systematic review and meta-analysis of randomized-controlled clinical trials.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/37021198/"
+    },
+    {
+      "pmid": "37605953",
+      "classification": "not_relevant",
+      "reason": "Systematic review of AF prevalence and postoperative AF in vascular surgery, not an original comparison of anticoagulant regimens for stroke or embolism.",
+      "evidence_quote": "prevalence of atrial fibrillation (AF), as well as the incidence of postoperative AF (POAF) in vascular surgery",
+      "title": "Atrial fibrillation in vascular surgery: a systematic review and meta-analysis on prevalence, incidence and outcome implications.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/37605953/"
+    },
+    {
+      "pmid": "38965203",
+      "classification": "not_relevant",
+      "reason": "Observational cohort of VKA starters comparing RCT-exclusion status, not anticoagulant regimen effect versus placebo, antiplatelet therapy, or another anticoagulant.",
+      "evidence_quote": "We compared the risk of adverse clinical outcomes between patients with and without RCT exclusion criteria.",
+      "title": "Patients with atrial fibrillation and common exclusion criteria from clinical trials are at high risk of clinical events: the Murcia AF Project II (MAFP-II) cohort study.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/38965203/"
+    },
+    {
+      "pmid": "39190578",
+      "classification": "not_relevant",
+      "reason": "Patient-level meta-analysis of residual stroke risk while already anticoagulated, not an original comparison of anticoagulant regimens.",
+      "evidence_quote": "Residual Stroke Risk Among Patients With Atrial Fibrillation Prescribed Oral Anticoagulants: A Patient-Level Meta-Analysis",
+      "title": "Residual Stroke Risk Among Patients With Atrial Fibrillation Prescribed Oral Anticoagulants: A Patient-Level Meta-Analysis From COMBINE AF.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39190578/"
+    },
+    {
+      "pmid": "39225267",
+      "classification": "relevant",
+      "reason": "Original randomized comparison of asundexian versus apixaban in AF with stroke or systemic embolism as the primary efficacy outcome.",
+      "evidence_quote": "whether asundexian is at least noninferior to apixaban for the prevention of stroke or systemic embolism",
+      "title": "Asundexian versus Apixaban in Patients with Atrial Fibrillation.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39225267/"
+    },
+    {
+      "pmid": "39918467",
+      "classification": "unresolved",
+      "reason": "AUGUSTUS factorial comparison of apixaban versus VKA and aspirin versus placebo is present, but reported outcomes are total bleeding, total ischemic events, and hospitalizations; stroke or systemic embolism is not established in the abstract.",
+      "evidence_quote": "total ischemic events",
+      "title": "Antithrombotic Therapy to Minimize Total Events After ACS or PCI in Atrial Fibrillation: Insights From AUGUSTUS.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39918467/"
+    },
+    {
+      "pmid": "40163159",
+      "classification": "not_relevant",
+      "reason": "같은 DOAC의 시작 시점 비교; 선언 약제/위약/항혈소판 비교 아님",
+      "evidence_quote": "randomized to a group for treatment start date",
+      "title": "Optimal Delay Time to Initiate Anticoagulation After Ischemic Stroke in Atrial Fibrillation: A Pragmatic, Response-Adaptive Randomized Clinical Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40163159/"
+    },
+    {
+      "pmid": "40395561",
+      "classification": "not_relevant",
+      "reason": "네트워크 메타분석; 원저 아님",
+      "evidence_quote": "network meta-analysis",
+      "title": "Comparative Analysis of the Net Clinical Benefit of Direct Oral Anticoagulants in Atrial Fibrillation: Systematic Review and Network Meta-analysis of Randomised Controlled Trials.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40395561/"
+    },
+    {
+      "pmid": "40888686",
+      "classification": "not_relevant",
+      "reason": "신기능별 출혈 안전성 비교; 초록에 혈전색전 효과 결과 없음",
+      "evidence_quote": "The primary outcome was major bleeding or CRNM bleeding",
+      "title": "Safety of Factor XI Inhibition With Abelacimab in Atrial Fibrillation by Kidney Function: A Prespecified Analysis of the AZALEA-TIMI 71 Randomized Clinical Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40888686/"
+    },
+    {
+      "pmid": "41238094",
+      "classification": "not_relevant",
+      "reason": "좌심실 혈전 시험 프로토콜; 결과 원저 아님",
+      "evidence_quote": "Recruitment to the RELEVENT trial is underway",
+      "title": "Rationale for and design of the REsolution of LEft VENTricular thrombus (RELEVENT) Trial.",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/41238094/"
+    }
+  ]
+}

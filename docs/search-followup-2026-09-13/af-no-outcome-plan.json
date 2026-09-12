@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "query_version": "af-followup-no-outcome-20260913",
+  "concepts": [
+    {
+      "name": "atrial_fibrillation",
+      "mesh": [
+        "Atrial Fibrillation",
+        "Atrial Flutter"
+      ],
+      "synonyms": [
+        "atrial fibrillation",
+        "atrial fibrilation",
+        "auricular fibrillation",
+        "nonvalvular atrial fibrillation",
+        "non-valvular atrial fibrillation",
+        "NVAF",
+        "AF",
+        "AFib",
+        "A-fib",
+        "atrial flutter",
+        "nonvalvular AF",
+        "non-valvular AF"
+      ]
+    },
+    {
+      "name": "oral_anticoagulant",
+      "mesh": [
+        "Anticoagulants",
+        "Factor Xa Inhibitors",
+        "Warfarin",
+        "Dabigatran",
+        "Administration, Oral"
+      ],
+      "synonyms": [
+        "oral anticoagulant",
+        "oral anticoagulants",
+        "oral anticoagulation",
+        "oral anti-coagulant",
+        "OAC",
+        "DOAC",
+        "DOACs",
+        "NOAC",
+        "NOACs",
+        "TSOAC",
+        "VKA",
+        "vitamin K antagonist",
+        "vitamin K antagonists",
+        "warfarin",
+        "dabigatran",
+        "rivaroxaban",
+        "apixaban",
+        "edoxaban",
+        "betrixaban",
+        "ximelagatran",
+        "phenprocoumon",
+        "acenocoumarol",
+        "fluindione",
+        "direct oral anticoagulant",
+        "direct thrombin inhibitor",
+        "factor Xa inhibitor",
+        "factor Xa inhibitors",
+        "oral thrombin"
+      ]
+    },
+    {
+      "name": "randomized_trial",
+      "mesh": [
+        "Randomized Controlled Trials as Topic"
+      ],
+      "synonyms": [
+        "randomized",
+        "randomised",
+        "randomly assigned",
+        "randomly allocated",
+        "random allocation",
+        "RCT",
+        "RCTs",
+        "double-blind",
+        "double blind",
+        "double-dummy",
+        "placebo-controlled",
+        "placebo controlled"
+      ]
+    }
+  ]
+}

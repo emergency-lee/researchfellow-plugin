@@ -69,3 +69,10 @@ Parent verification: search92 tests; evaluator28 tests; full integrated suite764
 - [Comparative Analysis of the Net Clinical Benefit of Direct Oral Anticoagulants in Atrial Fibrillation: Systematic Review and Network Meta-analysis of Randomised Controlled Trials](https://www.ebi.ac.uk/europepmc/webservices/rest/PMC12090073/fullTextXML)
 - [Efficacy and Safety of Direct Oral Anticoagulants for Stroke Prevention in Older Patients With Atrial Fibrillation: A Network Meta-Analysis of Randomized Controlled Trials](https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10727327/fullTextXML)
 - [Performance of the 0-Hour/1-Hour Algorithm for Diagnosing Myocardial Infarction in Patients With Chest Pain in the Emergency Department — A Systematic Review and Meta-Analysis](https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9168511/fullTextXML)
+
+## Followup — 2026-09-13
+
+The [separate AF followup](search-followup-2026-09-13.md) isolated the AUGUSTUS miss to
+the required outcome block and compared recovery with screening burden. The figures
+above remain the historical0.7.0 results; the post-hoc followup is not a new independent
+three-question validation.
