@@ -23,7 +23,20 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_package_root(script_file: Optional[Path] = None) -> Path:
+    """Native Codex package if BUILD-PROVENANCE.json is at SKILL_ROOT, else plugin root."""
+    script = Path(script_file).resolve() if script_file is not None else Path(__file__).resolve()
+    skill_root = script.parents[1]
+    if (skill_root / "BUILD-PROVENANCE.json").is_file():
+        return skill_root
+    return script.parents[3]
+
+
+PLUGIN_ROOT = resolve_package_root()
 REQUIREMENTS_TXT = PLUGIN_ROOT / "requirements.txt"
 REQUIREMENTS_R_TXT = PLUGIN_ROOT / "requirements-r.txt"
 DEFAULT_TARGET = Path.home() / ".researchfellow" / "venv"
@@ -401,10 +414,8 @@ def _guidance(
     env: Dict[str, str] = {}
     if r_library is not None:
         env["R_LIBS_USER"] = str(r_library)
-    python_cmd = (
-        f"{venv_python} {PLUGIN_ROOT / 'skills' / 'researchfellow' / 'scripts' / 'env_check.py'}"
-    )
-    runner = PLUGIN_ROOT / "skills" / "researchfellow" / "scripts" / "analysis_runner.py"
+    python_cmd = f"{venv_python} {SCRIPT_DIR / 'env_check.py'}"
+    runner = SCRIPT_DIR / "analysis_runner.py"
     notes = [
         f"Use this interpreter explicitly: {venv_python}",
         "Do not assume `python3` is the stats environment.",

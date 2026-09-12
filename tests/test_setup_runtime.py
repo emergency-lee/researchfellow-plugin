@@ -15,7 +15,6 @@ import setup_runtime
 SCRIPT = "setup_runtime.py"
 
 SUPPORTED_CANDIDATES = (
-    "/Users/sjlee/Projects/researchfellow-review-20260905/test-env/bin/python3.12",
     "/opt/homebrew/bin/python3.12",
     "/opt/homebrew/bin/python3.13",
     "/opt/homebrew/bin/python3.11",
@@ -572,6 +571,39 @@ def test_smoke_creates_minimal_venv_without_network(tmp_path, monkeypatch, capsy
 def test_run_argv_rejects_shell_string():
     with pytest.raises(setup_runtime.SetupError):
         setup_runtime.run_argv("rm -rf /", timeout=1)
+
+
+def test_legacy_requirements_and_sibling_scripts():
+    script = Path(setup_runtime.__file__).resolve()
+    assert setup_runtime.resolve_package_root(script) == script.parents[3]
+    assert setup_runtime.REQUIREMENTS_TXT == script.parents[3] / "requirements.txt"
+    assert setup_runtime.REQUIREMENTS_TXT.is_file()
+    assert setup_runtime.REQUIREMENTS_R_TXT == script.parents[3] / "requirements-r.txt"
+    guidance = setup_runtime._guidance(
+        venv_python=Path("/x/venv/bin/python"), r_library=None
+    )
+    assert str(script.parent / "env_check.py") in guidance["env_check"]
+    assert str(script.parent / "analysis_runner.py") in guidance["analysis_example"]
+
+
+def test_native_requirements_resolve_to_skill_root(tmp_path):
+    skill = tmp_path / "researchfellow"
+    scripts = skill / "scripts"
+    scripts.mkdir(parents=True)
+    (skill / "BUILD-PROVENANCE.json").write_text("{}", encoding="utf-8")
+    script = scripts / "setup_runtime.py"
+    script.write_text("", encoding="utf-8")
+    assert setup_runtime.resolve_package_root(script) == skill.resolve()
+    assert (setup_runtime.resolve_package_root(script) / "requirements.txt") == (
+        skill.resolve() / "requirements.txt"
+    )
+
+
+def test_parser_default_requirements_is_resolved_file():
+    parser = setup_runtime.build_parser()
+    default = parser.get_default("requirements")
+    assert default == str(setup_runtime.REQUIREMENTS_TXT)
+    assert Path(default).is_file()
 
 
 def test_cli_refuse_non_venv_via_subprocess(tmp_path, run_script):

@@ -20,12 +20,16 @@ On exit 2, explain the returned `missing_artifacts` / `draft_artifacts` /
 
 **Modes:**
 - **Planning Mode** (Steps 1–8): synthetic/mock data. All outputs carry a "NOT REAL DATA"
-  watermark and can never enter the manuscript.
+  watermark and can never enter a real manuscript.
 - **Real-Data Mode** (Steps 9–13): Step 9 requires feasibility/protocol; real analysis
   additionally requires QC approval. Gate approval alone does not establish result quality.
 
 Gate ids are semantic (not ordinals). Types (hard/soft) and anchors are in
 `references/guardrails.md` and `references/state-machine.md`.
+
+For consented synthetic rehearsal, follow [synthetic-data.md](synthetic-data.md) instead
+of entering real Steps 9–13. Complete practice Results/Conclusions are allowed only in
+that watermarked, isolated tree; the real DAG and gates are not advanced.
 
 ## Knowledge inputs by step
 
@@ -94,9 +98,15 @@ is not a systematic review; a formal review requires separately scoped methods.
 **Entry:** `idea` [req]; `gate.go-no-go` (soft).
 
 **Process:**
-1. Generate PubMed queries from PICO — **show the queries to the user first** and let them
-   adjust before running.
-2. Run:
+1. Read `references/literature-search.md`; prepare MeSH plus free-text concept blocks
+   without mechanically ANDing every PICO element. **Show the draft search to the user**
+   before finalizing. Identify independently known relevant papers when available.
+2. For publication background, novelty or missed-paper concerns, use the documented
+   `literature_search.py --plan ... --validate-mesh` workflow. Set explicit seed PMIDs
+   and positive citation depth for backward/forward tracing. Inspect translation/warnings,
+   total versus fetched IDs, known-paper misses and citation/provider limits. Register
+   its actual output folder as `literature`; an incomplete search is not silently complete.
+3. For a lightweight topic preview only, the existing capped multi-source search remains:
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/pubmed_search.py \
        --query "<query>" --email "<email>" --retmax 20 --output research/02_literature/literature/
@@ -104,8 +114,9 @@ is not a systematic review; a formal review requires separately scoped methods.
    Default `--sources all` (pubmed, pmc, europepmc, medrxiv, openalex, crossref). Writes
    `literature.json` (items, source logs, failed_sources, `degraded`). Legacy PubMed-only:
    `--sources pubmed`.
-3. Show the top 5–10 titles and ask if the direction looks right; save queries to
-   `research/02_literature/literature/queries.json`.
+4. Show a short clinically relevant selection and the coverage/miss summary. Keep query
+   versions and source records in the actual search output folder. Titles alone do not
+   establish adequate coverage; follow up meaningful gaps before making novelty claims.
 
 **Output:** `literature` → `research/02_literature/literature/`
 
@@ -186,6 +197,9 @@ Step 9 entry.
 
 **Process:**
 1. Fill `templates/protocol-template.md` from accumulated project data.
+   Apply `references/operational-definitions.md`: cohort entry, treatment assignment,
+   outcome ascertainment and scientifically justified adjustment must be implementable
+   or explicitly unresolved. Reuse unchanged checked definitions; no repeated interview.
 2. Include background, objectives, methods, design, cohort definition, variables, analysis
    outline, ethics, limitations; version the document.
 3. **Show a summary** of key decisions (design, cohort, endpoints) before generating.
@@ -262,7 +276,7 @@ validation of the configured estimator. The default synthetic runner only demons
 
 **Output:** `synthetic_results` → `research/08_dry_run/synthetic_results/`
 
-**Critical rule:** synthetic results MUST NOT enter manuscript Results/Conclusions/Abstract.
+**Critical rule:** synthetic results MUST NOT enter a real manuscript's Results/Conclusions/Abstract.
 
 **Gate:** none.
 
@@ -358,7 +372,7 @@ execution evidence and completed result contract. Generated-code existence does 
    **Author natively in English** — do not draft in another language and translate (calqued
    syntax reads awkwardly). Working notes may stay in the team's language; honor an explicit
    user request for another manuscript language.
-2. **Results reference only real analysis outputs.** Discussion includes the required
+2. **Real manuscript Results reference only real analysis outputs.** Discussion includes the required
    bias/limitations paragraphs. If any artifact is `imported`/`draft`, surface its
    provenance in **Limitations** (FR-G5).
 3. Run the STROBE/RECORD checklist mapping (see `references/checklist-templates.md`).

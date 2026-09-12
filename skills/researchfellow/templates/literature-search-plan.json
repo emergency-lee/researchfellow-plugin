@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "query_version": "draft-1",
+  "concepts": [
+    {
+      "name": "population-example-replace-for-your-question",
+      "mesh": ["Sepsis"],
+      "synonyms": ["sepsis", "septicemia", "bloodstream infection"]
+    }
+  ]
+}

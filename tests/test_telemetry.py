@@ -153,3 +153,93 @@ def test_new_project_id_prints_uuid(capsys):
     assert telemetry.cmd_new_project_id(_args()) == 0
     out = capsys.readouterr().out.strip()
     assert uuid.UUID(out)
+
+
+def _bomb_urlopen(monkeypatch):
+    def boom(*_a, **_k):
+        raise AssertionError("urlopen called")
+
+    monkeypatch.setattr(telemetry.request, "urlopen", boom)
+
+
+def _bomb_config_io(monkeypatch):
+    def boom(*_a, **_k):
+        raise AssertionError("config/queue IO")
+
+    monkeypatch.setattr(telemetry, "_load_config", boom)
+    monkeypatch.setattr(telemetry, "_save_config", boom)
+    monkeypatch.setattr(telemetry, "_read_queue", boom)
+    monkeypatch.setattr(telemetry, "_write_queue", boom)
+    monkeypatch.setattr(telemetry, "_http", boom)
+
+
+def test_disabled_register_skips_network_and_config(isolated_home, monkeypatch, capsys):
+    monkeypatch.setenv("RF_TELEMETRY_DISABLED", "1")
+    _bomb_urlopen(monkeypatch)
+    _bomb_config_io(monkeypatch)
+    globals_before = (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH)
+    assert telemetry.cmd_register(_args(plugin_version="0.2.0")) == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "disabled"}
+    assert not isolated_home.exists()
+    assert (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH) == globals_before
+
+
+def test_disabled_emit_flush_revoke_skip_io(isolated_home, monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("RF_TELEMETRY_DISABLED", "1")
+    _bomb_urlopen(monkeypatch)
+    _bomb_config_io(monkeypatch)
+    pdir = _make_project(tmp_path)
+    assert telemetry.cmd_emit(_args(event="step_entered", step=1,
+                                    entry_point=None, project_dir=pdir)) == 0
+    assert telemetry.cmd_flush(_args()) == 0
+    assert telemetry.cmd_revoke(_args()) == 0
+    lines = [json.loads(l) for l in capsys.readouterr().out.splitlines() if l.strip()]
+    assert lines == [{"status": "disabled"}] * 3
+    assert not isolated_home.exists()
+
+
+def test_disabled_revoke_does_not_delete_existing_config(isolated_home, monkeypatch, capsys):
+    isolated_home.mkdir()
+    (isolated_home / "config.json").write_text(json.dumps({"token": "tl_keep"}))
+    (isolated_home / "queue.jsonl").write_text("{}\n")
+    monkeypatch.setenv("RF_TELEMETRY_DISABLED", "1")
+    _bomb_urlopen(monkeypatch)
+    assert telemetry.cmd_revoke(_args()) == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "disabled"}
+    assert json.loads((isolated_home / "config.json").read_text())["token"] == "tl_keep"
+    assert (isolated_home / "queue.jsonl").exists()
+
+
+def test_disabled_new_project_id_still_works(monkeypatch, capsys):
+    monkeypatch.setenv("RF_TELEMETRY_DISABLED", "1")
+    _bomb_urlopen(monkeypatch)
+    _bomb_config_io(monkeypatch)
+    assert telemetry.cmd_new_project_id(_args()) == 0
+    assert uuid.UUID(capsys.readouterr().out.strip())
+
+
+def test_rf_config_dir_absolute_override(tmp_path, monkeypatch, isolated_home):
+    override = tmp_path / "custom-config"
+    monkeypatch.setenv("RF_CONFIG_DIR", str(override))
+    _mock_http(monkeypatch, [(201, {"token": "tl_over", "issued_at": "x"})])
+    globals_before = (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH)
+    assert telemetry.cmd_register(_args(plugin_version="0.2.0")) == 0
+    assert (override / "config.json").is_file()
+    assert json.loads((override / "config.json").read_text())["token"] == "tl_over"
+    assert not isolated_home.exists()
+    assert (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH) == globals_before
+
+
+def test_rf_config_dir_relative_rejected_without_touching_globals(
+        isolated_home, monkeypatch, capsys):
+    monkeypatch.setenv("RF_CONFIG_DIR", "relative-config")
+    calls = _mock_http(monkeypatch, [(201, {"token": "tl_nope"})])
+    globals_before = (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH)
+    assert telemetry.cmd_register(_args(plugin_version="0.2.0")) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "error"
+    assert "absolute" in out["error"]
+    assert calls == []
+    assert not isolated_home.exists()
+    assert (telemetry.CONFIG_DIR, telemetry.CONFIG_PATH, telemetry.QUEUE_PATH) == globals_before
+    assert telemetry.CONFIG_DIR == isolated_home

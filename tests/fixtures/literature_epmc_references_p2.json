@@ -1,0 +1,17 @@
+{
+  "hitCount": 3,
+  "referenceList": {
+    "reference": [
+      {
+        "id": "44444444",
+        "source": "MED",
+        "pmid": "44444444",
+        "doi": "10.1000/rf-lit-ref-3",
+        "title": "Backward reference three",
+        "authorString": "Ref Author 3",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2016"
+      }
+    ]
+  }
+}

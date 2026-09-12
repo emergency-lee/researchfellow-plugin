@@ -26,5 +26,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rf-r-library"
           echo "R_LIBS_USER=$RUNNER_TEMP/rf-r-library" >> "$GITHUB_ENV"
           Rscript --vanilla -e 'lib <- commandArgs(TRUE)[1]; install.packages(c("jsonlite", "sandwich"), lib=lib, repos="https://cloud.r-project.org"); stopifnot(all(vapply(c("jsonlite", "sandwich"), requireNamespace, logical(1), quietly=TRUE, lib.loc=lib)))' "$RUNNER_TEMP/rf-r-library"
+      - name: Check Codex skill packaging
+        run: python scripts/build_codex_skill.py --check
       - name: Run trust-foundation suite
         run: python -m pytest tests/ -v

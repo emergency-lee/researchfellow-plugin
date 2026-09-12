@@ -1,0 +1,17 @@
+{
+  "hitCount": 1,
+  "referenceList": {
+    "reference": [
+      {
+        "id": "22222222",
+        "source": "MED",
+        "pmid": "22222222",
+        "doi": "10.1000/rf-cycle-b",
+        "title": "Cycle node B",
+        "authorString": "Cycle",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2019"
+      }
+    ]
+  }
+}

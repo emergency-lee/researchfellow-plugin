@@ -83,13 +83,13 @@
 
 | ID | 도구 | 요구사항 |
 |----|------|---------|
-| FR-T1 | `pubmed_search` | 유저 본인 NCBI 키/이메일로 검색, 결과 로컬 저장 (기존 스크립트 승계) |
+| FR-T1 | `pubmed_search`, `literature_search` | 전자는 제한된 다중 출처 탐색, 후자는 MeSH·자유어 검색식과 PubMed 페이지/날짜 분할·재개·핵심 PMID 회수·Europe PMC 전후방 인용 추적. NCBI 연락처와 선택적 환경변수 API 키 사용. 결과·검색식·범위·실패 이력은 로컬 저장. 수집 완료와 임상적 검색 충분성·전역 재현율을 구분 |
 | FR-T2 | `qc_checker` | outcome-index 시간축, 결측률, 분포 이상, 중복 검사 (승계) |
 | FR-T3 | `dsl_compiler` | Cohort DSL → SQL (승계) |
 | FR-T4 | `analysis_runner` | synthetic/real 모드, real은 hard gate 검증 후 실행 (승계) |
 | FR-T5 | `material_scanner` (신규) | 분류 Stage 0~1: 형식 판별 + 구조 스캔 + tabular 프로파일 + DOI/PMID 추출 |
 | FR-T6 | `phi_screener` (신규) | FR-M10의 규칙 스캔. 독립 실행 가능 (분류와 분리) |
-| FR-T7 | 모든 스크립트는 stdlib 우선. 네트워크 접근은 `pubmed_search`(문헌 검색)와 `telemetry`(동의 기반 퍼널 카운터, fire-and-forget — FR-P)만. 그 외 오프라인 동작 |
+| FR-T7 | 모든 스크립트는 stdlib 우선. 문헌 네트워크 접근은 `pubmed_search`와 `literature_search`(NCBI·Europe PMC), 퍼널 카운터는 `telemetry`(동의 기반, fire-and-forget — FR-P). 명시적으로 실행한 환경 점검·의존성 설치는 별도이며, 로컬 환자자료 처리·분석을 외부 전송으로 바꾸지 않음 |
 | FR-T8 | `progress_renderer` | state.json·audit.jsonl에서 `PROGRESS.md`·`RESEARCH_LOG.md`를 결정론적으로 전체 재생성하며, 어떤 오류에도 exit 0으로 비차단 동작 |
 | FR-T9 | `project_layout` | schema v3의 보이는 13단계 스캐폴드를 만들고 legacy 프로젝트를 안전하게 lazy migration |
 

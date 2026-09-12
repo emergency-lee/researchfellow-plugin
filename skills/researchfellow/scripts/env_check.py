@@ -6,7 +6,7 @@ reachability as JSON on stdout. Stdlib only — package presence is probed with
 importlib, never imported for use.
 
 Usage:
-    python3 env_check.py [--project-dir DIR] [--mcp-url URL]
+    python3 env_check.py [--project-dir DIR] [--mcp-url URL] [--skip-network]
 """
 
 from __future__ import annotations
@@ -27,12 +27,32 @@ DEFAULT_MCP_URL = "https://researchfellow-mcp.vercel.app/api/mcp"
 MCP_TIMEOUT_SECONDS = 3
 R_TIMEOUT_SECONDS = 3
 PACKAGE_NAMES = ("pandas", "statsmodels", "lifelines")
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-PLUGIN_JSON = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
-REQUIREMENTS_TXT = PLUGIN_ROOT / "requirements.txt"
-SETUP_RUNTIME = (
-    PLUGIN_ROOT / "skills" / "researchfellow" / "scripts" / "setup_runtime.py"
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_package_root(script_file: Optional[Path] = None) -> Path:
+    """Native Codex package if BUILD-PROVENANCE.json is at SKILL_ROOT, else plugin root."""
+    script = Path(script_file).resolve() if script_file is not None else Path(__file__).resolve()
+    skill_root = script.parents[1]
+    if (skill_root / "BUILD-PROVENANCE.json").is_file():
+        return skill_root
+    return script.parents[3]
+
+
+def _native_package(skill_root: Optional[Path] = None) -> bool:
+    root = skill_root if skill_root is not None else SKILL_ROOT
+    return (root / "BUILD-PROVENANCE.json").is_file()
+
+
+PLUGIN_ROOT = resolve_package_root()
+PLUGIN_JSON = (
+    PLUGIN_ROOT / "plugin.json"
+    if _native_package()
+    else PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
 )
+REQUIREMENTS_TXT = PLUGIN_ROOT / "requirements.txt"
+SETUP_RUNTIME = SCRIPT_DIR / "setup_runtime.py"
 
 DEFAULT_PROJECT_DIR_NAME = "research"
 STATE_RELATIVE = Path(".system") / "state.json"
@@ -381,7 +401,9 @@ def _mcp_post(url: str, payload: Dict[str, Any]) -> Any:
     return json.loads(text)
 
 
-def check_mcp(url: str) -> Dict[str, Any]:
+def check_mcp(url: str, *, skip_network: bool = False) -> Dict[str, Any]:
+    if skip_network:
+        return {"url": url, "reachable": False, "server_version": None}
     try:
         parsed = _mcp_post(url, PING_PAYLOAD)
         return {
@@ -448,6 +470,7 @@ def build_report(
     *,
     mcp_url: str = DEFAULT_MCP_URL,
     project_dir: Optional[str] = None,
+    skip_network: bool = False,
 ) -> Dict[str, Any]:
     python = _python_info()
     packages = {name: _package_version(name) for name in PACKAGE_NAMES}
@@ -459,7 +482,7 @@ def build_report(
         "python": python,
         "packages": packages,
         "plugin_version": _plugin_version(),
-        "mcp": check_mcp(mcp_url),
+        "mcp": check_mcp(mcp_url, skip_network=skip_network),
         "modes": {"synthetic": synthetic, "real": real},
         "next_action": _next_action(
             exists=bool(project["exists"]),
@@ -478,12 +501,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ResearchFellow environment preflight")
     parser.add_argument("--project-dir", help="Path to the project directory")
     parser.add_argument("--mcp-url", default=DEFAULT_MCP_URL, help="MCP server URL")
+    parser.add_argument(
+        "--skip-network",
+        action="store_true",
+        help="Skip MCP reachability probe (no remote calls)",
+    )
     return parser
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
-    report = build_report(mcp_url=args.mcp_url, project_dir=args.project_dir)
+    report = build_report(
+        mcp_url=args.mcp_url,
+        project_dir=args.project_dir,
+        skip_network=args.skip_network,
+    )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["python"]["ok"] else 1
 

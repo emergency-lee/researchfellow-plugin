@@ -36,7 +36,11 @@
 - 📊 *"데이터는 있는데 뭘 연구할지 모르겠어요"* → 데이터에서 연구 후보를 발굴
 - ✉️ *"리뷰어 코멘트가 왔어요"* → 대응 편지와 수정 계획을 함께 작성
 
-## 준비물 (1개)
+## 준비물
+
+**Claude Code 또는 Codex** 중 사용하는 도구를 선택합니다.
+Codex 사용자는 [Codex 설치·대화형 테스트 안내](docs/codex.md)를 따라 설치하면 됩니다.
+아래는 기존 Claude Code 설치 절차입니다.
 
 **[Claude Code](https://claude.com/claude-code)** — Anthropic의 AI 코딩/작업 도우미입니다.
 터미널(맥의 '터미널' 앱, 윈도우의 PowerShell)에서 아래 한 줄로 설치합니다:
@@ -59,6 +63,19 @@ npm install -g @anthropic-ai/claude-code
 > 저장소를 내려받아 쓰는 경우엔 URL 대신 폴더 경로를 넣으면 됩니다:
 > `/plugin marketplace add /path/to/researchfellow-plugin`
 > 두 번째 줄이 안 되면 전체 이름을 쓰세요: `/plugin install researchfellow@researchfellow`
+
+### Codex에서 사용하기
+
+같은 연구 지침과 Python/R 도구를 사용하는 Codex 스킬도 제공합니다.
+`codex/researchfellow/`를 설치한 뒤 새 대화에서 `$researchfellow`로 시작합니다.
+반복 대화 테스트에는 별도 `$skill-dialogue-test`를 사용합니다.
+설치·업데이트와 CLI 예시는 [Codex 안내](docs/codex.md)에 있습니다.
+
+0.6.0의 변경은 [CHANGELOG](CHANGELOG.md), 검증한 범위와 남은 한계는
+[합성 연구 완주 검증](docs/acceptance-0.6.0.md)에 정리했습니다.
+
+문헌검색은 MeSH·자유어 검색식, PubMed 페이지별 수집, 핵심 논문 회수 점검과
+전후방 인용 추적을 지원합니다. [검색 지침과 한계](skills/researchfellow/references/literature-search.md)를 참고하세요.
 
 ## 시작하기
 

@@ -23,6 +23,10 @@ Subcommands:
 
 Config:  ~/.researchfellow/config.json   (install-scoped consent + token)
 Queue:   ~/.researchfellow/queue.jsonl   (pending events, capped)
+
+Overrides (optional):
+    RF_CONFIG_DIR          absolute directory for config.json + queue.jsonl
+    RF_TELEMETRY_DISABLED=1  no network, no config/queue IO, no token fabrication
 """
 
 from __future__ import annotations
@@ -51,6 +55,44 @@ QUEUE_PATH = CONFIG_DIR / "queue.jsonl"
 MAX_QUEUE_LINES = 500  # closed-network longevity cap — oldest events drop first
 BATCH_SIZE = 50        # server-side eventBatchSchema cap
 SCHEMA_VERSION = 1
+DISABLED_RESULT = {"status": "disabled"}
+
+
+class RelativeConfigDirError(ValueError):
+    """RF_CONFIG_DIR was set but is not an absolute path."""
+
+
+def telemetry_disabled() -> bool:
+    return os.environ.get("RF_TELEMETRY_DISABLED", "").strip() == "1"
+
+
+def _config_paths() -> Tuple[Path, Path, Path]:
+    """Return (dir, config.json, queue.jsonl). Does not mutate module globals.
+
+    RF_CONFIG_DIR, when set, must be an absolute path — no HOME/~ expansion.
+    """
+    raw = os.environ.get("RF_CONFIG_DIR", "").strip()
+    if not raw:
+        return CONFIG_DIR, CONFIG_PATH, QUEUE_PATH
+    override = Path(raw)
+    if not override.is_absolute():
+        raise RelativeConfigDirError(raw)
+    return override, override / "config.json", override / "queue.jsonl"
+
+
+def _preflight() -> Optional[int]:
+    """Handle disabled mode and invalid RF_CONFIG_DIR. None → continue."""
+    if telemetry_disabled():
+        print(json.dumps(DISABLED_RESULT))
+        return 0
+    raw = os.environ.get("RF_CONFIG_DIR", "").strip()
+    if raw and not Path(raw).is_absolute():
+        print(json.dumps({
+            "status": "error",
+            "error": "RF_CONFIG_DIR must be an absolute path",
+        }))
+        return 2
+    return None
 
 VALID_EVENTS = (
     "project_created", "entry_point_selected", "step_entered", "step_completed",
@@ -96,23 +138,26 @@ def _http(url: str, payload: Dict[str, Any], method: str = "POST",
 # Config + queue (atomic writes; queue append happens BEFORE any network try)
 # ---------------------------------------------------------------------------
 def _load_config() -> Optional[dict]:
+    _, cfg_path, _ = _config_paths()
     try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
+        with open(cfg_path, encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
 
 
 def _save_config(cfg: dict) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG_PATH.with_suffix(".tmp")
+    cfg_dir, cfg_path, _ = _config_paths()
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    tmp = cfg_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-    os.replace(tmp, CONFIG_PATH)
+    os.replace(tmp, cfg_path)
 
 
 def _read_queue() -> List[dict]:
+    _, _, queue_path = _config_paths()
     try:
-        lines = QUEUE_PATH.read_text(encoding="utf-8").splitlines()
+        lines = queue_path.read_text(encoding="utf-8").splitlines()
     except (FileNotFoundError, OSError):
         return []
     out: List[dict] = []
@@ -125,10 +170,11 @@ def _read_queue() -> List[dict]:
 
 
 def _write_queue(events: List[dict]) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = QUEUE_PATH.with_suffix(".tmp")
+    cfg_dir, _, queue_path = _config_paths()
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    tmp = queue_path.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
-    os.replace(tmp, QUEUE_PATH)
+    os.replace(tmp, queue_path)
 
 
 def _append_queue(event: dict) -> None:
@@ -198,6 +244,9 @@ def _try_flush(cfg: dict, base_url: str) -> dict:
 # Subcommands
 # ---------------------------------------------------------------------------
 def cmd_register(args: argparse.Namespace) -> int:
+    early = _preflight()
+    if early is not None:
+        return early
     cfg = _load_config()
     if cfg and cfg.get("token"):
         out = _try_flush(cfg, _base_url(args))  # idempotent: promote/drain if possible
@@ -217,6 +266,9 @@ def cmd_register(args: argparse.Namespace) -> int:
 
 
 def cmd_emit(args: argparse.Namespace) -> int:
+    early = _preflight()
+    if early is not None:
+        return early
     cfg = _load_config()
     if not cfg or not cfg.get("token"):
         # No consent record -> no collection, ever. Still exit 0 (never blocks).
@@ -243,6 +295,9 @@ def cmd_emit(args: argparse.Namespace) -> int:
 
 
 def cmd_flush(args: argparse.Namespace) -> int:
+    early = _preflight()
+    if early is not None:
+        return early
     cfg = _load_config()
     if not cfg:
         print(json.dumps({"status": "not_registered"}))
@@ -252,13 +307,17 @@ def cmd_flush(args: argparse.Namespace) -> int:
 
 
 def cmd_revoke(args: argparse.Namespace) -> int:
+    early = _preflight()
+    if early is not None:
+        return early
     cfg = _load_config()
     revoked_remote = False
     if cfg and cfg.get("status") == "registered":
         status, body = _http(f"{_base_url(args)}/api/token", {"token": cfg["token"]},
                              method="DELETE")
         revoked_remote = status == 200 and bool(body and body.get("revoked"))
-    for p in (CONFIG_PATH, QUEUE_PATH):
+    _, cfg_path, queue_path = _config_paths()
+    for p in (cfg_path, queue_path):
         try:
             p.unlink()
         except OSError:

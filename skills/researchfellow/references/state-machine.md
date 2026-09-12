@@ -280,7 +280,8 @@ Real-data hard gates in v1 are keys `4`, `5`, `9`.
 4. ✓ No v1/v2 **hybrid** state (numeric keys with `schema_version`, or vice-versa).
 5. Gate approval is **immutable** — re-review creates a new entry, never edits in place.
 6. `audit.jsonl` is **append-only**, never modified.
-7. Synthetic / imported-unverified results **never** enter manuscript Results/Conclusions.
+7. Synthetic / imported-unverified results **never** enter a real manuscript's Results/Conclusions.
+   Complete watermarked practice writing remains outside the DAG in `rehearsal/`.
 
 ## Audit events (FR-W9)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from pathlib import Path
 
 import env_check
 
@@ -239,3 +240,42 @@ def test_r_missing_rscript_is_not_methods_ready(monkeypatch):
     assert info["available"] is False
     assert info["packages"]["jsonlite"] is None
     assert info["methods_ready"] is False
+
+
+def test_legacy_package_root_is_plugin_root():
+    script = Path(env_check.__file__).resolve()
+    assert env_check.resolve_package_root(script) == script.parents[3]
+    assert env_check.PLUGIN_JSON == script.parents[3] / ".claude-plugin" / "plugin.json"
+    assert env_check.SETUP_RUNTIME == script.parent / "setup_runtime.py"
+    assert env_check.SETUP_RUNTIME.is_file()
+    expected = json.loads(
+        (Path(__file__).resolve().parents[1] / ".claude-plugin" / "plugin.json").read_text(
+            encoding="utf-8"
+        )
+    )["version"]
+    assert env_check._plugin_version() == expected
+
+
+def test_native_package_root_uses_skill_root_when_provenance_present(tmp_path):
+    skill = tmp_path / "researchfellow"
+    scripts = skill / "scripts"
+    scripts.mkdir(parents=True)
+    (skill / "BUILD-PROVENANCE.json").write_text("{}", encoding="utf-8")
+    script = scripts / "env_check.py"
+    script.write_text("", encoding="utf-8")
+    assert env_check.resolve_package_root(script) == skill.resolve()
+
+
+def test_skip_network_flag_in_help_and_skips_urlopen(monkeypatch, capsys):
+    help_proc_out = env_check.build_parser().format_help()
+    assert "--skip-network" in help_proc_out
+
+    def boom(*_a, **_k):
+        raise AssertionError("urlopen called")
+
+    monkeypatch.setattr(env_check.request, "urlopen", boom)
+    report = env_check.build_report(skip_network=True)
+    assert report["mcp"]["reachable"] is False
+    specs = env_check._load_python_requirements()
+    assert "pandas" in specs and specs["pandas"]
+    assert str(env_check.SETUP_RUNTIME) in report["runtime"]["setup_command"]

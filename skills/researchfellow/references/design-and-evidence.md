@@ -5,6 +5,10 @@ These are distinct decisions, not a questionnaire to exhaust. Read a schema thro
 local disclosure guard, never patient rows. Ethics/data authorization stays under the
 existing compliance policy; do not invent an IRB number or imply permission to access data.
 
+When turning these choices into protocol, extraction/SAP or Methods, read
+[operational-definitions.md](operational-definitions.md) for reproducible cohort entry,
+treatment assignment, endpoint ascertainment and adjustment-set rationale.
+
 ## K01 — Turn clinical interest into an answerable question
 
 Establish whose decision might change, the clinical alternatives, the relevant horizon,
@@ -52,6 +56,15 @@ failures and full-text availability. Use concept synonyms and code/drug names wh
 appropriate, check key known papers and citation trails, and search dissenting findings.
 Stop when the scoped clinical question is adequately mapped, not at an arbitrary search
 quota. New search is needed if the question changes or the submission update is material.
+
+Use [literature-search.md](literature-search.md) for the high-recall workflow and the
+additive `literature_search.py` helper: MeSH lookup/compilation, PubMed retrieval audit,
+known-paper checks and bounded bidirectional citation chasing. The existing
+`pubmed_search.py` remains relevance-sorted capped scoping (default `retmax=20`);
+its `degraded` flag describes source availability, not completeness. A PubMed MCP is
+neither bundled nor required for the direct APIs. Query suitability, screening and
+support for a clinical claim still require host/researcher judgment. Do not describe
+a capped first page, recovered seed set or several responding APIs as exhaustive.
 
 “No hits in these sources under this query” is not “first ever.” A PMID/DOI establishes
 identity, not support, completeness or novelty. Read the relevant passage before a claim;

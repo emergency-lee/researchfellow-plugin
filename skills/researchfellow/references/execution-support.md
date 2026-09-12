@@ -40,6 +40,10 @@ engines; automated sensitivity/E-values and multiplicity procedures.
 The knowledge packs can guide their selection and specification. Running them requires
 additional implementation and exact-combination validation. Do not silently replace
 their estimand with an available method or present emitted candidate code as results.
+In particular, the legacy `_fit_cox_time_varying()` helper in `analysis_runner.py`
+does not establish release support: the accepted plan contract forbids `time_varying`,
+and the configured fitting route uses ordinary Cox. Cite a reachable, accepted and
+tested configuration, not the mere presence of an imported class or helper function.
 Table/figure and Methods/Discussion guidance is a host contract; this release does not
 add a universally validated publication-graphics or manuscript generator.
 

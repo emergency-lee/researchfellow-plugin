@@ -7,6 +7,11 @@ artifacts.
 
 ## Consent — forced, verbatim (D8)
 
+Keep this consent question separate from an unresolved research-question/primary-
+analysis confirmation. If a core scientific choice still needs acceptance, ask it
+first and wait; then ask fake-data consent. The user's acceptance of either is not
+acceptance of the other. A prior explicit, applicable consent does not need re-asking.
+
 Before generating anything, ask with AskUserQuestion and record the answer:
 
 ```
@@ -17,10 +22,21 @@ Options:
   - "아니요" — 실제 데이터가 준비되면 다시 진행합니다
 ```
 
-On consent: append audit `SYNTHETIC_DATA_GENERATED {n, seed, consented_at}` and set
-`state.json.rehearsal = {active: true, generated_at, seed, consented_at}` — this is
-the ONLY state.json change rehearsal ever makes (steps/artifacts/gates/execution_mode
-stay untouched).
+On actual consent, initialize the rehearsal with `scripts/rehearsal_tool.py init
+--project-dir research --project-name <name> --consented-at <actual ISO timestamp>
+--seed <seed>`. If canonical state is absent, this creates the empty planning-state
+template; it does not import or approve a real study. If state exists, only its
+`rehearsal` field can change. Real steps/artifacts/gates/execution_mode stay untouched.
+After generation succeeds, record `SYNTHETIC_DATA_GENERATED {n, seed, consented_at}`
+in the rehearsal audit and set `rehearsal.generated_at` to the actual generation time.
+Initialization or consent alone is not evidence that data were generated.
+
+Record practice B/C decisions using `decision_tool.py record --project-dir
+research/rehearsal` (the existing CLI fields apply). These are canonical-format
+decisions in an isolated practice ledger, not approvals for the real study. Include
+the actual accepted proposal and the user's reply in the rationale; never synthesize
+acceptance. If a scientific choice precedes generation consent, the practice ledger
+may be created first; no cohort generation is authorized by that record.
 
 ## Pipeline
 
@@ -44,11 +60,71 @@ stay untouched).
      research/rehearsal/synthetic_cohort.csv` → `research/rehearsal/analysis/results.json`
      (no gate checks — rehearsal is practice; output carries
      `"NOT REAL DATA — REHEARSAL ONLY"`)
-   - manuscript practice: `research/rehearsal/manuscript-draft.md` only — **never**
+   - manuscript practice: `research/rehearsal/manuscript-draft.md` (or a `manuscript/`
+     subfolder within rehearsal) only — **never**
      `research/11_manuscript/manuscript.md`, and synthetic numbers never enter a real manuscript's
      Results/Conclusions/Abstract (계명 1 unchanged).
 4. Every rehearsal output message carries the fake-data label; the dashboard shows a
    separate "연습 모드" badge that never mixes with real progress counts.
+
+## Complete practice deliverables, not empty real-result shells
+
+The prohibition concerns **real research manuscripts**. In this isolated rehearsal
+tree, write a complete, visibly labeled practice Abstract (including Results and
+Conclusions), Results, Methods, Discussion and limitations from the actual fake-data
+run. Do not leave these sections blank solely because the inputs are synthetic.
+One prominent document label plus captions/table labels should preserve the boundary;
+do not replace scientific explanation with repeated disclaimers. Explain what the
+worked example shows, without implying patient evidence or treatment recommendations.
+Unverified literature, actual ethics approval and human authorship remain missing,
+not plausible invented facts. A mock submission package is explicitly not submit-ready.
+
+Read reporting-and-interpretation.md at presentation/writing. For supported binary
+RR/OR results, `rehearsal_report.py --project-dir research --results-path <results.json>`
+provides source-bound tables and a forest plot under `rehearsal/presentation/`.
+Its Table 1 is an available analysis profile, not a full baseline-characteristics
+table; add relevant observed baseline covariates with group denominators/missingness.
+For other estimands use the same reporting contract with a suitable verified renderer.
+Inspect rendered exports at their intended size. A plot without uncertainty, overlapping
+marks, wrong reference or unreadable labels is unfinished, even if its SVG parses.
+
+## Checkpoints and recovery
+
+After each substantial stage, use `rehearsal_tool.py checkpoint --project-dir research
+--stage <name> --next-action <one next action> --artifact <relative rehearsal path>`
+(repeat `--artifact` for files needed to resume). Keep the research question, accepted
+analysis, source paths, known limits and unresolved decision in `rehearsal/SUMMARY.md`.
+Use `rehearsal_tool.py status --project-dir research` and the isolated decisions when
+resuming. It reports changed/missing file hashes; do not reuse stale results as current.
+Do not replay the intake interview or unchanged runtime checks merely because chat
+context is new. Check the next hard decision with the user, not every historical one.
+
+Mirror Steps 9–13 as **practice stages**, not real DAG entries. `can-enter` guards real
+steps; rehearsal does not approve gates to satisfy it. For mock review, preserve the
+previous draft, record each comment → decision → actual edit location, and keep the
+primary analysis unchanged unless an explicitly accepted practice amendment is labeled
+post hoc. Finish with a practice checklist that distinguishes present/missing/not-applicable.
+
+Before the first manuscript edit in each mock-review round, run `rehearsal_tool.py
+snapshot-revision --project-dir research --round <N> --manuscript <relative rehearsal path>`.
+After editing, run `rehearsal_tool.py diff-revision` with the same arguments. This saves
+immutable `manuscript-before.md`, source hashes and an actual `changes.diff` in
+`rehearsal/13_revision/round-N/`; add the reviewer response and explanatory change map
+there. “Conceptually retained” and a table of intended edits are not version evidence.
+If an earlier round lacks a snapshot, disclose the gap; do not backdate a copy of the
+revised manuscript. Preserve that round and begin the next one properly. Checkpoint the
+snapshot/diff along with the current manuscript and handoff, so a new session can verify
+what changed without the prior chat.
+
+## Schema-safe execution
+
+Use the actual JSON template/schema and CLI `--help` before constructing a new input.
+Do not add ad hoc `watermark` keys to a strict analysis plan: label the containing path,
+supported notes field if present, and sidecar instead. The runner watermarks results.
+The extraction DSL is a restricted grammar, not SQL: do not insert comments unless its
+grammar supports them. An invalid schema/DSL is a correctable input error, not permission
+to skip QC or claim execution. Split analysis, presentation and writing into manageable
+turns when the caller requests stepwise dialogue; normal completion matters.
 
 ## Hard rules
 

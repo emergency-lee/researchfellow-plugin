@@ -1,0 +1,27 @@
+{
+  "hitCount": 3,
+  "referenceList": {
+    "reference": [
+      {
+        "id": "22222222",
+        "source": "MED",
+        "pmid": "22222222",
+        "doi": "10.1000/rf-lit-ref-1",
+        "title": "Backward reference one",
+        "authorString": "Ref Author",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2018"
+      },
+      {
+        "id": "33333333",
+        "source": "MED",
+        "pmid": "33333333",
+        "doi": "10.1000/rf-lit-ref-2",
+        "title": "Backward reference two",
+        "authorString": "Ref Author 2",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2017"
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "query_version": "2026-09-12.1",
+  "concepts": [
+    {
+      "name": "population",
+      "mesh": ["Sepsis"],
+      "synonyms": ["sepsis", "septic shock"]
+    },
+    {
+      "name": "intervention",
+      "mesh": ["Hydroxymethylglutaryl-CoA Reductase Inhibitors"],
+      "synonyms": ["statin", "statins"]
+    }
+  ]
+}

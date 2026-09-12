@@ -1,0 +1,19 @@
+# Optional R-side dependencies for skills/researchfellow/scripts/r_backend.py
+# (validated_core). Scoped setup reads non-comment package name lines.
+#
+# Runtime
+#   R >= 4.x
+#   Rscript on PATH, or R_BACKEND_RSCRIPT, or /opt/homebrew/bin/Rscript
+#   Install into ~/.researchfellow/r-library (never the plugin tree):
+#     Rscript skills/researchfellow/scripts/r/install_jsonlite.R
+#   Set R_LIBS_USER to that path; run_r_analysis preserves it and uses --vanilla.
+#   A worktree scripts/r/library is prepended only if it already exists (dev).
+#
+# Do NOT global-install. sandwich is required for variance=sandwich_hc0;
+# jsonlite is required to parse config JSON.
+#
+# Explicitly unused in validated_core (those plan choices are rejected):
+#   mice, MatchIt, cmprsk, WeightIt, marginaleffects, EValue
+
+jsonlite
+sandwich

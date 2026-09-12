@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<eSearchResult>
+  <Count>2</Count>
+  <RetMax>0</RetMax>
+  <RetStart>0</RetStart>
+  <QueryTranslation>("Sepsis"[MeSH Terms] OR "sepsis"[Title/Abstract]) AND "statin"[Title/Abstract]</QueryTranslation>
+  <WarningList>
+    <PhraseIgnored>zzzznotaterm</PhraseIgnored>
+    <OutputMessage>Quoted phrase not found in some records</OutputMessage>
+  </WarningList>
+  <ErrorList>
+    <PhraseNotFound>qqqunknownphrase</PhraseNotFound>
+  </ErrorList>
+  <IdList>
+  </IdList>
+</eSearchResult>

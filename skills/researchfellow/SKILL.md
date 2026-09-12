@@ -23,6 +23,11 @@ time/measurement, method selection, missingness/sensitivity, outputs and interpr
 Apply its decision contract at the relevant step or imported-material entry point; do not
 load every pack or repeat unchanged checks. Preserve existing hard gates and PHI boundaries.
 
+For missed-paper concerns or a high-recall background search, use
+`references/literature-search.md`. For protocol/SAP or Methods completeness, use
+`references/operational-definitions.md`: operational cohort/treatment/outcome rules and
+a justified adjustment set are required reasoning, not facts inferred from headings.
+
 Before recommending statistics, characterize independent N, events/non-events by group,
 parameter degrees of freedom, clustering, follow-up, missingness and overlap/weighted ESS.
 The recommendation must explain why it fits **this study**, the strongest alternative,
@@ -110,6 +115,12 @@ output, never the file. Contract: `references/workflow-steps.md` Step 4 and
 ---
 
 ## Telemetry consent gate (runs FIRST, before any routing)
+
+An explicit caller setting `RF_TELEMETRY_DISABLED=1` disables telemetry: skip this
+consent/registration gate, do not create a consent identity, and report that no
+telemetry consent was collected. Otherwise, an explicit absolute `RF_CONFIG_DIR`
+replaces `~/.researchfellow` below. Do not change HOME or CODEX_HOME. These settings
+never waive research decisions, synthetic-data consent or real-analysis gates.
 
 Before anything else — **before even checking `research/.system/state.json`** — check whether
 `~/.researchfellow/config.json` exists. If it does, proceed. If not, explain and ask:
@@ -389,6 +400,8 @@ keyword hits do not prove completeness. Read `references/reporting-and-interpret
 for source-cell verification, Methods, tables/figures and Discussion/limitations.
 For manuscript **voice**, match the target journal via
 `references/exemplars/observational-manuscript-style.md`.
+For a manuscript/PDF/DOCX handoff, also apply the manuscript delivery section of
+`references/reporting-and-interpretation.md`; do not substitute a test report for the paper.
 
 Remote `methodology_advisor` / `checklist_map` are optional free critique inputs, not
 authorities on suitability or complete implementation support. Apply the same evidence rules.
@@ -399,8 +412,9 @@ authorities on suitability or complete implementation support. Apply the same ev
 
 Full rules in `references/guardrails.md`.
 
-1. **Never** insert synthetic/imported-unverified results into manuscript
-   Results/Conclusions/Abstract.
+1. **Never** insert synthetic/imported-unverified results into a real manuscript's
+   Results/Conclusions/Abstract. Fully labeled practice manuscripts under
+   `research/rehearsal/` use actual rehearsal outputs (see `references/synthetic-data.md`).
 2. **Never** state a numeric claim without a source table/figure reference.
 3. **Never** make a novelty claim without checked source support and a bounded search scope;
    a PMID/DOI alone does not establish novelty.

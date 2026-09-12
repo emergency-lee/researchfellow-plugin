@@ -1,0 +1,57 @@
+{
+  "research_question": "",
+  "structured": {
+    "population": {
+      "description": "",
+      "age_range": "",
+      "setting": "",
+      "confidence": "high"
+    },
+    "exposure": {
+      "description": "",
+      "definition": "",
+      "index_date": "",
+      "confidence": "high"
+    },
+    "comparator": {
+      "description": "",
+      "definition": "",
+      "confidence": "high"
+    },
+    "outcome": {
+      "primary": {
+        "description": "",
+        "type": "",
+        "measurement": "",
+        "time_window": "",
+        "confidence": "high"
+      },
+      "secondary": []
+    },
+    "time": {
+      "follow_up_period": "",
+      "index_date_definition": "",
+      "study_period": "",
+      "confidence": "high"
+    },
+    "setting": {
+      "data_source": "",
+      "geography": "",
+      "confidence": "high"
+    }
+  },
+  "study_design_candidates": [],
+  "potential_biases": [],
+  "key_covariates": [],
+  "rival_hypotheses": [
+    {
+      "hypothesis": "",
+      "refutation_condition": ""
+    },
+    {
+      "hypothesis": "",
+      "refutation_condition": ""
+    }
+  ],
+  "notes": ""
+}

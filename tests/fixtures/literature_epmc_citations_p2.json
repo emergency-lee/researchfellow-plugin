@@ -1,0 +1,17 @@
+{
+  "hitCount": 3,
+  "citationList": {
+    "citation": [
+      {
+        "id": "99999999",
+        "source": "MED",
+        "pmid": "99999999",
+        "doi": "10.1000/rf-lit-known-miss",
+        "title": "Known paper found only by citation",
+        "authorString": "Known Miss",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2023"
+      }
+    ]
+  }
+}

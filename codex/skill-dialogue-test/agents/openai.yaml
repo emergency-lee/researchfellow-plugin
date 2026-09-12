@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skill Dialogue Test"
+  short_description: "Resume real Codex dialogues and verify skill artifacts"
+  default_prompt: "Use $skill-dialogue-test to test a skill with short follow-ups in one persistent Codex session."

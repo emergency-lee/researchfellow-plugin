@@ -1,0 +1,46 @@
+{
+  "schema_version": 3,
+  "project_id": "",
+  "project_name": "",
+  "research_card": null,
+  "created_at": "",
+  "entry_point": {
+    "id": null,
+    "label": null,
+    "selected_at": null,
+    "s1_clarity": null,
+    "arrival_step": null,
+    "notes": null
+  },
+  "execution_mode": "planning",
+  "focus_step": null,
+  "next_action": { "label": null, "step": null },
+  "steps": {
+    "1":  { "status": "pending", "name": "PICO Structuring" },
+    "2":  { "status": "pending", "name": "Literature Scoping" },
+    "3":  { "status": "pending", "name": "Evidence Table" },
+    "4":  { "status": "pending", "name": "Variable Definition" },
+    "5":  { "status": "pending", "name": "Protocol" },
+    "6":  { "status": "pending", "name": "SAP" },
+    "7":  { "status": "pending", "name": "Table/Figure Shells" },
+    "8":  { "status": "pending", "name": "Synthetic Dry-Run" },
+    "9":  { "status": "pending", "name": "Data Prep & QC" },
+    "10": { "status": "pending", "name": "Real Analysis" },
+    "11": { "status": "pending", "name": "Manuscript" },
+    "12": { "status": "pending", "name": "Submission Package" },
+    "13": { "status": "pending", "name": "Revision Loop", "rounds": [] }
+  },
+  "artifacts": {},
+  "gates": {
+    "gate.go-no-go":    { "status": "pending", "type": "soft", "retroactive": false, "legacy_id": "1",  "blocks_step": 2 },
+    "gate.novelty":     { "status": "pending", "type": "soft", "retroactive": false, "legacy_id": "2",  "blocks_step": 4 },
+    "gate.endpoint":    { "status": "pending", "type": "soft", "retroactive": false, "legacy_id": "3",  "blocks_step": 5 },
+    "gate.feasibility": { "status": "pending", "type": "hard", "retroactive": false, "legacy_id": "4",  "blocks_step": 9 },
+    "gate.protocol":    { "status": "pending", "type": "hard", "retroactive": false, "legacy_id": "5",  "blocks_step": 9 },
+    "gate.qc":          { "status": "pending", "type": "hard", "retroactive": false, "legacy_id": "9",  "blocks_step": 10 },
+    "gate.results":     { "status": "pending", "type": "soft", "retroactive": false, "legacy_id": "10", "blocks_step": 11 },
+    "gate.manuscript":  { "status": "pending", "type": "soft", "retroactive": false, "legacy_id": "11", "blocks_step": 12 }
+  },
+  "rehearsal": { "active": false, "generated_at": null, "seed": null, "consented_at": null },
+  "blockers": []
+}

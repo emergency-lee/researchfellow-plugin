@@ -11,7 +11,9 @@
      Coverage is keyword-screened by scripts/checklist_map.py, not substantively verified.
      Use the actual official checklist and source-cell bindings from
      references/reporting-and-interpretation.md. Methods describes the verified run,
-     with protocol/SAP departures disclosed. No synthetic or unverified results.
+     with protocol/SAP departures disclosed. No synthetic or unverified results in real
+     manuscripts. Rehearsal-only copies may contain complete practice results, prominently
+     watermarked, under research/rehearsal/; see references/synthetic-data.md.
      Claim anchors (claim_map.py): place beside a numeric claim or assertion.
      Grammar: <!-- claim: <kind>:<id> -->  where kind is table | figure | text.
      Examples live in Results (table:2, figure:1). -->
@@ -48,14 +50,23 @@
 ### Study Population
 <!-- REPORTING: STROBE-6a eligibility/selection; RECORD-6.1/6.2/6.3 population algorithms/validation/linkage; time-zero alignment -->
 {{methods_population}}
+<!-- Include calendar/care-setting bounds, first-admission ascertainment/look-back,
+     ordered selection, exclusions and person/episode unit; first observed is not first ever. -->
 
 ### Exposure and Outcome Definitions
 <!-- REPORTING: STROBE-7/8; RECORD-7.1 complete exposure/outcome/covariate code algorithms; ascertainment/validation -->
 {{methods_exposure_outcome}}
+<!-- Operational-definitions reference: treatment identity/indication/route, qualifying
+     record, start-window boundaries, pre-admission use, delayed starts, death before
+     initiation and switching; endpoint source/time origin/horizon, out-of-hospital
+     linkage and observation gaps. In rehearsal distinguish hypothetical protocol from
+     actual generator rules/parameters; do not invent missing clinical facts. -->
 
 ### Covariates
 <!-- REPORTING: STROBE-7 confounders/effect modifiers defined -->
 {{methods_covariates}}
+<!-- Explain causal/clinical rationale and desired versus measured adjustment set,
+     including unavailable indication/severity; availability alone is not justification. -->
 
 ### Statistical Analysis
 <!-- REPORTING: STROBE-12a methods incl. confounder control (name the strategy: multivariable/PS/IPTW/g-comp); STROBE-12c missing-data handling; report absolute + relative effects -->

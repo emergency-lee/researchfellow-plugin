@@ -1,0 +1,12 @@
+{
+  "header": {"type": "esummary", "version": "0.3"},
+  "result": {
+    "uids": ["68018805"],
+    "68018805": {
+      "uid": "68018805",
+      "ds_meshterms": ["Sepsis", "Bloodstream Infection", "Septicemia"],
+      "ds_recordtype": "descriptor",
+      "ds_meshui": "D018805"
+    }
+  }
+}

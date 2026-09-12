@@ -1,0 +1,16 @@
+{
+  "version": "6.9",
+  "hitCount": 159,
+  "request": {"id": "26965542", "source": "MED", "offSet": 0, "pageSize": 2},
+  "citationList": {
+    "citation": [
+      {
+        "id": "42335479",
+        "source": "MED",
+        "title": "No genetic evidence for an association of apolipoprotein A-I with cardiovascular outcomes at different LDL cholesterol levels: drug-target Mendelian randomization analyses.",
+        "pubYear": 2026,
+        "journalAbbreviation": "Atherosclerosis"
+      }
+    ]
+  }
+}

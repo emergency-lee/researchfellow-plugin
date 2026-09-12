@@ -1,0 +1,4 @@
+interface:
+  display_name: "ResearchFellow"
+  short_description: "Retrospective clinical research co-researcher"
+  default_prompt: "Use $researchfellow"

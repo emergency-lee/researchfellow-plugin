@@ -5,7 +5,9 @@
 ### Planning Mode (Steps 1-8)
 - Synthetic/mock data only
 - All outputs carry "NOT REAL DATA" watermark
-- Results cannot be inserted into manuscript Results, Conclusions, or Abstract
+- Results cannot be inserted into a real manuscript's Results, Conclusions, or Abstract.
+  A complete watermarked practice manuscript is allowed only under `research/rehearsal/`
+  following [synthetic-data.md](synthetic-data.md); it never satisfies real gates.
 
 ### Real-Data Mode (Steps 9-13)
 - Step 9 requires feasibility/protocol; fitting real analyses requires all three gates,
@@ -71,7 +73,7 @@ These gates MUST all be approved before fitting real-data analyses:
 ## Safety Rules
 
 ### Never Do:
-1. Insert synthetic/planning-mode results into manuscript Results, Conclusions, or Abstract
+1. Insert synthetic/planning-mode results into a real manuscript's Results, Conclusions, or Abstract
 2. Generate numeric claims without a source table/figure reference
 3. Make novelty claims from absent search hits or citation identifiers alone
 4. Allow real-data analysis without required gate approvals

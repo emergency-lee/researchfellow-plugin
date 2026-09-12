@@ -1,6 +1,6 @@
 # ResearchFellow
 
-> Claude Code plugin: an AI co-researcher for retrospective clinical (medical) research.
+> Claude Code plugin and Codex skill: a co-researcher for retrospective clinical research.
 > Guides one study through a 13-step workflow — PICO → literature → evidence table →
 > variables → protocol → SAP → shells → synthetic dry-run → data QC → real analysis →
 > manuscript → submission package → revision loop. Free, local-first. Patient data (PHI)
@@ -11,16 +11,21 @@ on a user's behalf. Follow the steps in order; each has a verification command.
 
 ## Identity
 
-- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.5.0)
+- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.6.0)
 - One skill: `skills/researchfellow/SKILL.md` (router; details live in `references/`)
 - Two command names (aliases, identical behavior): `/rf` (primary) and `/researchfellow`.
   Either may be namespaced (`/researchfellow:rf`) if another skill/plugin claims the
   short name; prefer `/researchfellow` when `/rf` collides.
 - State lives in the user's project folder under `research/.system/` (human-readable JSON/JSONL/MD)
+- Codex packages: `codex/researchfellow` and `codex/skill-dialogue-test`.
+  See `docs/codex.md` for installation and generated-source provenance.
 
 ## Install
 
-Prerequisite: Claude Code CLI (`npm install -g @anthropic-ai/claude-code`).
+Choose the user's host. For Codex, use `docs/codex.md` and `$researchfellow`;
+Claude commands below do not install Codex skills.
+
+Claude prerequisite: Claude Code CLI (`npm install -g @anthropic-ai/claude-code`).
 
 Option A — session-only load (good for trying it out):
 
@@ -65,7 +70,8 @@ Read `references/execution-support.md` for exact supported methods and remaining
 1. PHI stays local. Never send raw data rows anywhere. Before sending any derivative
    (PICO, schema, aggregates, draft text) to a remote service, run
    `scripts/phi_screener.py --data-path <file>` and require exit 0.
-2. Never insert synthetic (dry-run) results into manuscript Results/Conclusions/Abstract.
+2. Never insert synthetic results into a real manuscript. Complete, prominently labeled
+   practice Results/Conclusions/Abstract under `research/rehearsal/` are expected.
 3. All state changes append events to `research/.system/audit.jsonl` (append-only).
 4. v1 projects (legacy numeric gate keys, no schema_version) are read via a built-in
    mapping — do NOT write a migration script; the skill lazy-upgrades on first change.
@@ -76,6 +82,11 @@ Read `references/execution-support.md` for exact supported methods and remaining
 ## Key files
 
 - [README.md](README.md): human-facing quickstart (Korean)
+- [CHANGELOG.md](CHANGELOG.md): versioned changes and known limits
+- [docs/codex.md](docs/codex.md): Codex installation and dialogue-test commands
+- [docs/acceptance-0.6.0.md](docs/acceptance-0.6.0.md): scoped behavioral verification
+- [skills/researchfellow/references/literature-search.md](skills/researchfellow/references/literature-search.md): MeSH-assisted retrieval, citation tracing and coverage limits
+- [skills/researchfellow/references/operational-definitions.md](skills/researchfellow/references/operational-definitions.md): cohort/treatment/outcome/adjustment reproducibility
 - [REQUIREMENTS.md](REQUIREMENTS.md): requirement spec v0.1 (FR-E/M/I/W/T/G/X, NFR, DT)
 - [skills/researchfellow/SKILL.md](skills/researchfellow/SKILL.md): router — read first
 - [skills/researchfellow/references/state-machine.md](skills/researchfellow/references/state-machine.md): state.json v3 schema, artifact DAG, gates, invalidation cascade, v1 mapping

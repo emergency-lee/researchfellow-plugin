@@ -47,6 +47,12 @@ Link the versioned knowledge assessment and input evidence: {{knowledge_assessme
 
 {{causal_roles_timing_selection_rationale_not_table1_pvalues}}
 
+{{scientifically_desired_set_vs_measured_set_indication_severity_omitted_common_causes}}
+
+Availability and prespecification alone do not justify sufficient adjustment. Explain
+why a restricted set (including age-only) supports the intended claim or limits it to
+a partially adjusted association. Reconcile with `references/operational-definitions.md`.
+
 ### 3.4 Effect Measure
 {{effect_measure}}
 

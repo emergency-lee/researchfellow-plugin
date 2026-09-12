@@ -16,8 +16,10 @@ an imported manuscript or reviewer request; reconstruct only the decisions neede
 |---|---|---|
 | K01 clinical question; K02 data origin and observability | [design-and-evidence.md](design-and-evidence.md) | Clinical use, question class, observable target |
 | K03 search/novelty; K04 evidence comparability | [design-and-evidence.md](design-and-evidence.md) | Search limits, independent evidence, supported gap |
+| High-recall search, missed-paper concerns, MeSH or citation chasing | [literature-search.md](literature-search.md) | Reviewed concept blocks, retrieval audit, known-paper recovery and citation coverage |
 | K05 cohorts/comparators; K09 information/feasibility | [cohort-information.md](cohort-information.md) | Comparable population and available information |
 | K06 time/exposure/censoring; K07 variable roles; K08 phenotype validity | [design-and-evidence.md](design-and-evidence.md) | Time zero, causal roles, measurement validity |
+| Protocol/SAP or Methods lacks implementable cohort, treatment, ascertainment or adjustment rules | [operational-definitions.md](operational-definitions.md) | Source-bound definitions, unresolved facts and interpretation limits |
 | K10 missingness/outliers/exclusions | [data-quality-and-sensitivity.md](data-quality-and-sensitivity.md) | Data mechanism, changed population, uncertainty |
 | K11 selection, diagnostics and fallback | [methodology.md](methodology.md), then the selected method pack | Estimand-compatible method and executable support |
 | K12 sensitivity/subgroups/multiplicity | [data-quality-and-sensitivity.md](data-quality-and-sensitivity.md) | Threat-linked analyses and inferential family |
@@ -76,6 +78,14 @@ or an LLM's confidence cannot promote either axis. See [execution-support.md](ex
 
 - First say what is currently defensible, what changes the decision, and what can be
   done next. Do not ask the user to choose from an unfiltered list of statistical names.
+  Name one primary estimand and one proposed execution route, not a sequence of
+  interchangeable model names. For adjusted binary contrasts, specify whether the
+  reported quantity is a model coefficient or standardized marginal risk contrast and
+  its target distribution. A regression engine's availability does not prove support
+  for its standardization or uncertainty procedure; check the exact route. If another
+  engine preserves the target, explain that choice; if the target changes, obtain C
+  confirmation. Do not present a sparse-data fallback as simpler or validated without
+  checking whether its cells and uncertainty are actually estimable.
 - Ask only decision-changing missing questions, normally one or two at a time. Distinguish
   facts a local aggregate query can establish from scientific intent only the user knows.
 - Explain a B/C choice as “추천 → 우리 자료에서의 이유 → 대안 → 달라지는 해석”.

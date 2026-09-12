@@ -60,6 +60,13 @@ eligibility, exposure/comparator, time zero, follow-up, outcomes, ascertainment/
 covariate roles/windows, missingness and exclusions. State sampling, matching, weighting,
 clustering and censoring. Explain how study size arose or was planned.
 
+Apply [operational-definitions.md](operational-definitions.md) to the four reproducibility
+checks: cohort boundaries/selection, treatment and comparator assignment over time,
+endpoint ascertainment, and the desired versus available adjustment set. Cite the
+actual definition/code source, not merely a protocol's heading. In rehearsal, separate
+the hypothetical clinical setting from the generator's actual assignment/outcome rules;
+do not invent clinical facts to make an underspecified synthetic study look complete.
+
 For statistics name the estimand, model family/link, complete covariate functional forms,
 contrast/reference, target distribution for standardization, variance/CI method, diagnostics
 and their consequences, sensitivity/subgroups/multiplicity, software/package versions and
@@ -155,6 +162,35 @@ disclosure as appropriate to the journal. The user confirms human authorship and
 the assistant is not an author. Do not add unsolicited PHI/IRB interrogation to earlier
 steps or submit/contact anyone without authorization. Signing a provenance summary attests
 to that record's integrity, not scientific correctness or regulatory approval.
+
+### Manuscript delivery in PDF or DOCX
+
+Resolve the requested artifact from the conversation. A request for the study's
+results or manuscript means the research output, not the skill's validation report.
+When manuscript format is requested, preserve the existing manuscript language and
+use title, abstract, IMRAD, references, tables/figure legends and applicable supplements.
+Do not insert a translated executive summary, promotional cover or dashboard unless
+requested. Follow a named journal's current article-type rules; otherwise use a
+readable general manuscript layout, without claiming journal-specific compliance.
+
+Typeset the accepted source manuscript and include the actual tables and figures,
+not merely local-file links. Keep denominators, effect scales, interval methods and
+reported values unchanged; layout alone is not a reason to rerun analysis. Preserve
+the editable source and identify its version. Move implementation troubleshooting
+to a clearly labeled practice appendix, not scientific Methods. Do not invent author
+identities, affiliations, citations or declarations to fill a template.
+
+Use an available host PDF/document skill or local renderer; do not assume a bundled
+ResearchFellow PDF engine or install new dependencies silently. Check font embedding
+rights, render the delivered file, inspect every page for clipping and table/figure
+legibility, and reconcile extracted decision-bearing values with the source. Hand
+off the actual file at the user's requested destination. Report missing tooling or
+incomplete checks rather than calling a file publication-ready.
+
+Rehearsal exports retain prominent synthetic labels, including page headers and
+standalone tables/figures, and remain separate from real-study artifacts. Exporting
+or copying an authorized labeled practice deliverable does not promote real gates
+or authorize journal submission. No watermark removal to suggest human evidence.
 
 ## K16 — Reviewer responses and collaborative resume
 

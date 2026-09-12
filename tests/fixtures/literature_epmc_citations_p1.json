@@ -1,0 +1,27 @@
+{
+  "hitCount": 3,
+  "citationList": {
+    "citation": [
+      {
+        "id": "55555555",
+        "source": "MED",
+        "pmid": "55555555",
+        "doi": "10.1000/rf-lit-cite-1",
+        "title": "Forward citation one",
+        "authorString": "Cite Author",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2021"
+      },
+      {
+        "id": "66666666",
+        "source": "MED",
+        "pmid": "66666666",
+        "doi": "10.1000/rf-lit-001",
+        "title": "Forward citation sharing DOI with pubmed hit",
+        "authorString": "Cite Author 2",
+        "journalTitle": "Fixture Medicine",
+        "pubYear": "2022"
+      }
+    ]
+  }
+}
