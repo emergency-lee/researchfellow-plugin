@@ -1,0 +1,16 @@
+# Optional R packages for primary_method=firth_logistic only.
+# Not required for ordinary logistic / gcomp / iptw / overlap / aipw.
+# Do not install globally or into the plugin tree.
+#
+# Pinned review: logistf 1.26.1 (GPL)
+#   https://github.com/cran/logistf/tree/3d365efd7f1be26a3fb0981beabb7104d74356ca
+# Imports: mice, mgcv, formula.tools, Matrix
+# mice is a logistf Import; missing_data=mice remains rejected.
+#
+# Scoped install (user library; never site-library):
+#   Rscript -e 'lib <- path.expand("~/.researchfellow/r-library"); dir.create(lib, recursive=TRUE, showWarnings=FALSE); install.packages("logistf", lib=lib, repos="https://cloud.r-project.org")'
+# Test/parent library may be /Users/sjlee/Projects/researchfellow/test-runs/rf07-r-library.
+# Set R_LIBS_USER to that path plus ~/.researchfellow/r-library (jsonlite, sandwich).
+# Emission of candidate R is not execution.
+
+logistf

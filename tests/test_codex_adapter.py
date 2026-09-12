@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,24 @@ BUILDER = SCRIPTS / "build_codex_skill.py"
 NATIVE_SKILL = ROOT / "adapters" / "codex" / "SKILL.md"
 CANONICAL_SKILL = ROOT / "skills" / "researchfellow" / "SKILL.md"
 PY = sys.executable
+
+FIRTH_MANIFEST_NAME = "requirements-r-firth.txt"
+MI_MANIFEST_NAME = "requirements-r-mi.txt"
+CORE_R_MANIFEST_NAME = "requirements-r.txt"
+EVALUATOR_REL = Path("scripts") / "evaluate_search.py"
+CI_WORKFLOW = Path(".github") / "workflows" / "ci.yml"
+CORE_R_PACKAGES = ("jsonlite", "sandwich")
+FIRTH_R_PACKAGES = ("logistf",)
+MI_R_PACKAGES = ("mice",)
+CI_SCOPED_R_PACKAGES = CORE_R_PACKAGES + FIRTH_R_PACKAGES + MI_R_PACKAGES
+REQUIRED_RUNTIME_ROOT = (
+    Path("requirements.txt"),
+    Path(CORE_R_MANIFEST_NAME),
+    Path(FIRTH_MANIFEST_NAME),
+    Path(MI_MANIFEST_NAME),
+    EVALUATOR_REL,
+    Path(".claude-plugin") / "plugin.json",
+)
 
 
 def _wait_native_skill() -> Path:
@@ -46,8 +65,26 @@ def _run_builder(*args: str, cwd=None):
     )
 
 
+def _require_runtime_root_files() -> None:
+    missing = [rel.as_posix() for rel in REQUIRED_RUNTIME_ROOT if not (ROOT / rel).is_file()]
+    if missing:
+        pytest.fail("required runtime root files missing: " + ", ".join(missing))
+
+
+def _r_package_names(path: Path) -> list[str]:
+    names: list[str] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        names.append(stripped.split()[0])
+    return names
+
+
 def _copy_source_archive(dest: Path) -> Path:
+    """Exact copy of actual worktree sources. No fake manifests/evaluator."""
     _wait_native_skill()
+    _require_runtime_root_files()
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "scripts").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BUILDER, dest / "scripts" / "build_codex_skill.py")
@@ -59,12 +96,15 @@ def _copy_source_archive(dest: Path) -> Path:
     (dest / "adapters" / "codex").mkdir(parents=True, exist_ok=True)
     shutil.copy2(NATIVE_SKILL, dest / "adapters" / "codex" / "SKILL.md")
     shutil.copy2(ROOT / "requirements.txt", dest / "requirements.txt")
-    shutil.copy2(ROOT / "requirements-r.txt", dest / "requirements-r.txt")
+    shutil.copy2(ROOT / CORE_R_MANIFEST_NAME, dest / CORE_R_MANIFEST_NAME)
     (dest / ".claude-plugin").mkdir(parents=True, exist_ok=True)
     shutil.copy2(
         ROOT / ".claude-plugin" / "plugin.json",
         dest / ".claude-plugin" / "plugin.json",
     )
+    shutil.copy2(ROOT / FIRTH_MANIFEST_NAME, dest / FIRTH_MANIFEST_NAME)
+    shutil.copy2(ROOT / MI_MANIFEST_NAME, dest / MI_MANIFEST_NAME)
+    shutil.copy2(ROOT / EVALUATOR_REL, dest / EVALUATOR_REL)
     return dest
 
 
@@ -88,6 +128,7 @@ def _file_bytes(root: Path) -> dict:
 
 def _build_to(dest: Path):
     _wait_native_skill()
+    _require_runtime_root_files()
     result = _run_builder("--output", str(dest))
     assert result.returncode == 0, result.stderr
     return dest
@@ -222,6 +263,20 @@ def test_artifact_file_closure_and_provenance(built):
     assert payload["source_hashes"][".claude-plugin/plugin.json"] == bcs.sha256_file(
         ROOT / ".claude-plugin" / "plugin.json"
     )
+    assert payload["source_hashes"][FIRTH_MANIFEST_NAME] == bcs.sha256_file(
+        ROOT / FIRTH_MANIFEST_NAME
+    )
+    assert payload["source_hashes"][MI_MANIFEST_NAME] == bcs.sha256_file(
+        ROOT / MI_MANIFEST_NAME
+    )
+    assert payload["source_hashes"][EVALUATOR_REL.as_posix()] == bcs.sha256_file(
+        ROOT / EVALUATOR_REL
+    )
+    assert (built / FIRTH_MANIFEST_NAME).read_bytes() == (
+        ROOT / FIRTH_MANIFEST_NAME
+    ).read_bytes()
+    assert (built / MI_MANIFEST_NAME).read_bytes() == (ROOT / MI_MANIFEST_NAME).read_bytes()
+    assert (built / EVALUATOR_REL).read_bytes() == (ROOT / EVALUATOR_REL).read_bytes()
     generated = payload["generated_paths"]
     assert generated == sorted(generated)
     for rel in generated:
@@ -234,6 +289,9 @@ def test_artifact_file_closure_and_provenance(built):
     assert "plugin.json" in generated
     assert "requirements.txt" in generated
     assert "requirements-r.txt" in generated
+    assert FIRTH_MANIFEST_NAME in generated
+    assert MI_MANIFEST_NAME in generated
+    assert EVALUATOR_REL.as_posix() in generated
 
 
 def test_check_clean_then_drift(built):
@@ -266,6 +324,17 @@ def test_refuses_overwrite_canonical_source():
     assert result.returncode != 0
     assert CANONICAL_SKILL.read_bytes() == src
     assert NATIVE_SKILL.is_file()
+    assert "refus" in result.stderr.lower() or "protect" in result.stderr.lower()
+
+
+def test_refuses_overwrite_scripts_tree():
+    scripts_dir = ROOT / "scripts"
+    builder_before = BUILDER.read_bytes()
+    evaluator_before = (ROOT / EVALUATOR_REL).read_bytes()
+    result = _run_builder("--output", str(scripts_dir))
+    assert result.returncode != 0
+    assert BUILDER.read_bytes() == builder_before
+    assert (ROOT / EVALUATOR_REL).read_bytes() == evaluator_before
     assert "refus" in result.stderr.lower() or "protect" in result.stderr.lower()
 
 
@@ -436,3 +505,104 @@ def test_build_from_source_archive_without_git(tmp_path):
     assert "canonical_git_head" not in payload
     check = _run_copied_builder(archive, "--check", "--output", str(dest))
     assert check.returncode == 0, check.stderr
+
+
+def test_plan_build_includes_actual_07_runtime_files():
+    _require_runtime_root_files()
+    planned, hashes = bcs.plan_build(ROOT)
+    for rel in (FIRTH_MANIFEST_NAME, MI_MANIFEST_NAME, EVALUATOR_REL.as_posix()):
+        src = ROOT / rel
+        assert planned[rel] == src.read_bytes()
+        assert hashes[rel] == bcs.sha256_file(src)
+
+
+def test_r_manifest_names_match_ci_scoped_install():
+    core = _r_package_names(ROOT / CORE_R_MANIFEST_NAME)
+    firth = _r_package_names(ROOT / FIRTH_MANIFEST_NAME)
+    mi = _r_package_names(ROOT / MI_MANIFEST_NAME)
+    assert core == list(CORE_R_PACKAGES)
+    assert firth == list(FIRTH_R_PACKAGES)
+    assert mi == list(MI_R_PACKAGES)
+    assert "logistf" not in core
+    assert "mice" not in core
+    ci = (ROOT / CI_WORKFLOW).read_text(encoding="utf-8")
+    match = re.search(r"pkgs <- c\(([^)]+)\)", ci)
+    assert match, "CI scoped install list not found"
+    ci_pkgs = tuple(re.findall(r'"([^"]+)"', match.group(1)))
+    declared = CORE_R_PACKAGES + FIRTH_R_PACKAGES + MI_R_PACKAGES
+    assert ci_pkgs == CI_SCOPED_R_PACKAGES
+    assert set(ci_pkgs) == set(declared)
+
+
+def test_runtime_root_files_constant_includes_07_names():
+    dests = {dest.as_posix() for _, dest in bcs.RUNTIME_ROOT_FILES}
+    srcs = {src.as_posix() for src, _ in bcs.RUNTIME_ROOT_FILES}
+    assert FIRTH_MANIFEST_NAME in srcs
+    assert FIRTH_MANIFEST_NAME in dests
+    assert MI_MANIFEST_NAME in srcs
+    assert MI_MANIFEST_NAME in dests
+    assert EVALUATOR_REL.as_posix() in srcs
+    assert EVALUATOR_REL.as_posix() in dests
+    assert "requirements.txt" in dests
+    assert CORE_R_MANIFEST_NAME in dests
+    assert "plugin.json" in dests
+
+
+def test_plugin_version_is_070(built):
+    assert _expected_plugin_version() == "0.7.0"
+    payload = json.loads((built / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
+    assert payload["plugin_version"] == "0.7.0"
+    copied = json.loads((built / "plugin.json").read_text(encoding="utf-8"))
+    assert copied["version"] == "0.7.0"
+
+
+def test_generated_evaluator_is_stdlib_cli(built):
+    script = built / EVALUATOR_REL
+    assert script.read_bytes() == (ROOT / EVALUATOR_REL).read_bytes()
+    help_proc = subprocess.run(
+        [PY, str(script), "--help"], capture_output=True, text=True, check=False
+    )
+    assert help_proc.returncode == 0, help_proc.stderr
+    assert "--reference" in help_proc.stdout
+    assert "--runs" in help_proc.stdout
+    assert "--output" in help_proc.stdout
+    text = script.read_text(encoding="utf-8")
+    assert "import argparse" in text
+    assert "skills.researchfellow" not in text
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [FIRTH_MANIFEST_NAME, MI_MANIFEST_NAME, "scripts/evaluate_search.py"],
+)
+def test_missing_runtime_root_file_refuses_build(tmp_path, rel):
+    """Miniature builder check: copy actual sources, then drop one required file."""
+    archive = _copy_source_archive(tmp_path / "archive")
+    (archive / rel).unlink()
+    result = _run_copied_builder(archive, "--output", str(tmp_path / "out"))
+    assert result.returncode == 2
+    assert "runtime source missing" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [FIRTH_MANIFEST_NAME, MI_MANIFEST_NAME, "scripts/evaluate_search.py"],
+)
+def test_optional_runtime_edit_changes_digest_and_fails_check(tmp_path, rel):
+    """Miniature builder check: mutate one actual copied runtime file."""
+    archive = _copy_source_archive(tmp_path / "archive")
+    dest = tmp_path / "dest"
+    first = _run_copied_builder(archive, "--output", str(dest))
+    assert first.returncode == 0, first.stderr
+    before = json.loads((dest / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
+    path = archive / rel
+    path.write_bytes(path.read_bytes() + b"\n# mutated\n")
+    drifted = _run_copied_builder(archive, "--check", "--output", str(dest))
+    assert drifted.returncode != 0
+    assert "drift" in drifted.stderr.lower()
+    rebuilt = _run_copied_builder(archive, "--output", str(dest))
+    assert rebuilt.returncode == 0, rebuilt.stderr
+    after = json.loads((dest / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
+    assert after["content_digest"] != before["content_digest"]
+    assert after["source_hashes"][rel] != before["source_hashes"][rel]
+    assert after["source_hashes"][rel] == bcs.sha256_file(path)

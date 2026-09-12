@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import json
 from typing import Any, Dict, Optional
-from urllib.parse import parse_qs, urlparse
+from io import BytesIO
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode, urlparse
 from xml.etree import ElementTree as ET
 
 import pytest
@@ -534,3 +536,110 @@ def test_request_xml_retry_does_not_echo_query(monkeypatch, capfd):
     assert distinctive not in blob
     assert "429" in captured.err
     assert "pubmed" in captured.err.lower()
+
+
+class _MemResponse:
+    def __init__(self, status=200, body=b"ok"):
+        self.status = status
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        return False
+
+
+def test_urllib_transport_get_method_and_url_unchanged(monkeypatch):
+    captured = []
+
+    def fake_urlopen(req, timeout=15):
+        captured.append((req, timeout))
+        return _MemResponse(200, b"<eSearchResult/>")
+
+    monkeypatch.setattr(pubmed_search, "urlopen", fake_urlopen)
+    transport = pubmed_search.UrlLibTransport()
+    url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=sepsis"
+    resp = transport.get(url, timeout=15)
+    assert resp.status == 200
+    req, timeout = captured[0]
+    assert timeout == 15
+    assert req.get_method() == "GET"
+    assert req.data is None
+    assert req.full_url == url
+
+
+def test_urllib_transport_post_sends_form_not_query(monkeypatch):
+    captured = []
+    secret = "rf-test-ncbi-key-do-not-log"
+
+    def fake_urlopen(req, timeout=15):
+        captured.append(req)
+        return _MemResponse(200, b"<eSearchResult><Count>2519</Count></eSearchResult>")
+
+    monkeypatch.setattr(pubmed_search, "urlopen", fake_urlopen)
+    transport = pubmed_search.UrlLibTransport()
+    endpoint = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+    body = urlencode(
+        {
+            "db": "pubmed",
+            "term": "sepsis AND statin",
+            "retmax": "0",
+            "api_key": secret,
+        }
+    ).encode("utf-8")
+    resp = transport.post(endpoint, data=body, timeout=15)
+    assert resp.status == 200
+    req = captured[0]
+    assert req.get_method() == "POST"
+    assert req.data == body
+    assert secret not in req.full_url
+    assert "api_key=" not in req.full_url
+    assert req.full_url == endpoint
+    ctype = req.get_header("Content-type") or req.get_header("Content-Type")
+    assert ctype == "application/x-www-form-urlencoded"
+    parsed = parse_qs(req.data.decode("utf-8"))
+    assert parsed["term"] == ["sepsis AND statin"]
+    assert parsed["api_key"] == [secret]
+
+
+def test_urllib_transport_post_http_error_returns_status(monkeypatch):
+    def fake_urlopen(req, timeout=15):
+        raise HTTPError(req.full_url, 429, "slow", hdrs=None, fp=BytesIO(b"slow"))
+
+    monkeypatch.setattr(pubmed_search, "urlopen", fake_urlopen)
+    transport = pubmed_search.UrlLibTransport()
+    resp = transport.post(
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        data=b"db=pubmed&term=sepsis",
+        timeout=15,
+    )
+    assert resp.status == 429
+    assert resp.body == b"slow"
+
+
+def test_http_get_adapter_still_calls_get_not_post():
+    class GetOnly:
+        def __init__(self):
+            self.methods = []
+
+        def get(self, url, *, headers=None, timeout=15):
+            self.methods.append("GET")
+            return pubmed_search.HttpResponse(200, b"<eSearchResult><IdList></IdList></eSearchResult>", "2026-09-12T00:00:00Z")
+
+        def post(self, url, *, data=None, headers=None, timeout=15):
+            self.methods.append("POST")
+            raise AssertionError("old adapter must stay on GET")
+
+    transport = GetOnly()
+    pubmed_search._http_get(
+        transport,
+        "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        {"db": "pubmed", "term": "sepsis", "retmax": "0"},
+        source="pubmed",
+        timeout=15,
+    )
+    assert transport.methods == ["GET"]

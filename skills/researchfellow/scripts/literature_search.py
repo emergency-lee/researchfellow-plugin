@@ -27,7 +27,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS_DIR not in sys.path:
@@ -55,6 +55,9 @@ DEFAULT_CITATION_BUDGET = 50
 BACKOFF_GAPS = [1, 3, 5]
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 API_KEY_ENV = "NCBI_API_KEY"
+EUTILS_POST_THRESHOLD_BYTES = 1800
+EUTILS_NETLOC = "eutils.ncbi.nlm.nih.gov"
+MESH_DESCRIPTOR_UI_RE = re.compile(r"^D\d+$")
 
 PLAN_KEYS = frozenset({"version", "query_version", "concepts", "raw_query"})
 CONCEPT_KEYS = frozenset({"name", "mesh", "synonyms"})
@@ -159,6 +162,54 @@ def _scrub_secrets(obj: Any, secrets: Sequence[str]) -> Any:
     return obj
 
 
+def _is_ncbi_eutils_endpoint(endpoint: str) -> bool:
+    parsed = urlparse(endpoint)
+    if parsed.scheme not in {"https", "http"}:
+        return False
+    host = (parsed.hostname or "").lower()
+    if host != EUTILS_NETLOC:
+        return False
+    path = parsed.path or ""
+    return path.startswith("/entrez/eutils/") and path.endswith(".fcgi")
+
+
+def _choose_http_method(
+    endpoint: str,
+    encoded: str,
+    path_url: Optional[str],
+) -> str:
+    if path_url is not None:
+        return "GET"
+    if (
+        _is_ncbi_eutils_endpoint(endpoint)
+        and len(encoded.encode("utf-8")) >= EUTILS_POST_THRESHOLD_BYTES
+    ):
+        return "POST"
+    return "GET"
+
+
+def _transport_can_post(transport: Any) -> bool:
+    return callable(getattr(transport, "post", None))
+
+
+def _invoke_transport(
+    transport: Any,
+    method: str,
+    url: str,
+    *,
+    data: Optional[bytes],
+    headers: Optional[Dict[str, str]],
+    timeout: int,
+    source: str,
+) -> pubmed.HttpResponse:
+    hdrs = headers or {}
+    if method == "POST":
+        if not _transport_can_post(transport):
+            raise ProviderError(source, "unsupported_transport")
+        return transport.post(url, data=data, headers=hdrs, timeout=timeout)
+    return transport.get(url, headers=hdrs, timeout=timeout)
+
+
 def _safe_request(
     transport: Any,
     endpoint: str,
@@ -176,13 +227,26 @@ def _safe_request(
     if key:
         outbound["api_key"] = key
     pubmed._screen_search_params(outbound)
-    url = path_url if path_url is not None else f"{endpoint}?{urlencode(outbound)}"
+    encoded = urlencode(outbound)
+    method = _choose_http_method(endpoint, encoded, path_url)
+    if path_url is not None:
+        url = path_url
+        body: Optional[bytes] = None
+    elif method == "POST":
+        url = endpoint
+        body = encoded.encode("utf-8")
+    else:
+        url = f"{endpoint}?{encoded}"
+        body = None
     log = {
         "endpoint": endpoint,
         "params": _redact_params(outbound),
         "accessed": _now(),
         "source": source,
+        "method": method,
     }
+    if method == "POST" and not _transport_can_post(transport):
+        raise ProviderError(source, "unsupported_transport")
     last_kind = "network"
     last_status: Optional[int] = None
     attempts = len(BACKOFF_GAPS) + 1
@@ -192,8 +256,18 @@ def _safe_request(
             if allowed is False:
                 raise ProviderError(source, "max_requests")
         try:
-            response = transport.get(url, headers=headers or {}, timeout=timeout)
+            response = _invoke_transport(
+                transport,
+                method,
+                url,
+                data=body,
+                headers=headers,
+                timeout=timeout,
+                source=source,
+            )
         except pubmed.QueryRejectedError:
+            raise
+        except ProviderError:
             raise
         except TimeoutError:
             last_kind = "timeout"
@@ -472,6 +546,33 @@ def parse_mesh_esummary(body: bytes) -> List[Dict[str, Any]]:
     return rows
 
 
+def _certified_descriptor(row: Dict[str, Any]) -> bool:
+    ui = str(row.get("ui") or "")
+    return row.get("record_type") == "descriptor" and bool(MESH_DESCRIPTOR_UI_RE.fullmatch(ui))
+
+
+def _mesh_term_hit(row: Dict[str, Any], needle: str) -> Optional[str]:
+    for candidate in [row.get("heading") or ""] + list(row.get("terms") or []):
+        if str(candidate).casefold() == needle:
+            return str(candidate)
+    return None
+
+
+def _mesh_candidates(summaries: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for row in summaries:
+        ui = row.get("ui") or ""
+        rows.append(
+            {
+                "id": row.get("id") or None,
+                "record_type": row.get("record_type") or None,
+                "ui": ui or None,
+                "heading": row.get("heading") or None,
+            }
+        )
+    return rows
+
+
 def lookup_mesh_descriptor(
     term: str,
     *,
@@ -512,6 +613,7 @@ def lookup_mesh_descriptor(
             "ncbi_id": None,
             "matched_term": None,
             "record_type": None,
+            "candidates": [],
         }
     _ncbi_pause(transport)
     sum_params = {
@@ -535,38 +637,20 @@ def lookup_mesh_descriptor(
     except pubmed.SchemaError as exc:
         raise ProviderError("mesh", "schema") from exc
     needle = term.casefold()
-
-    def _term_hit(row: Dict[str, Any]) -> Optional[str]:
-        for candidate in [row.get("heading") or ""] + list(row.get("terms") or []):
-            if str(candidate).casefold() == needle:
-                return str(candidate)
-        return None
-
-    matched = []
+    candidates = _mesh_candidates(summaries)
+    descriptor_hits: List[Tuple[Dict[str, Any], str]] = []
+    seen_ui = set()
     for row in summaries:
-        hit = _term_hit(row)
-        if hit is None:
+        hit = _mesh_term_hit(row, needle)
+        if hit is None or not _certified_descriptor(row):
             continue
-        matched.append((row, hit))
-    chosen_row = None
-    matched_term = None
-    if len(matched) == 1:
-        chosen_row, matched_term = matched[0]
-    elif len(summaries) == 1:
-        hit = _term_hit(summaries[0])
-        if hit is not None:
-            chosen_row, matched_term = summaries[0], hit
-    if chosen_row is None or not chosen_row.get("heading"):
-        return {
-            "input": term,
-            "status": "unresolved",
-            "ui": None,
-            "heading": None,
-            "ncbi_id": ids[0] if ids else None,
-            "matched_term": matched_term,
-            "record_type": summaries[0].get("record_type") if summaries else None,
-        }
-    if chosen_row.get("record_type") == "descriptor" and chosen_row.get("ui"):
+        ui = str(row.get("ui") or "")
+        if ui in seen_ui:
+            continue
+        seen_ui.add(ui)
+        descriptor_hits.append((row, hit))
+    if len(descriptor_hits) == 1:
+        chosen_row, matched_term = descriptor_hits[0]
         return {
             "input": term,
             "status": "resolved",
@@ -575,15 +659,19 @@ def lookup_mesh_descriptor(
             "ncbi_id": chosen_row.get("id") or ids[0],
             "matched_term": matched_term,
             "record_type": "descriptor",
+            "candidates": candidates,
         }
+    first = summaries[0] if summaries else {}
+    ambiguous = len(descriptor_hits) > 1
     return {
         "input": term,
         "status": "unresolved",
         "ui": None,
         "heading": None,
-        "ncbi_id": chosen_row.get("id") or (ids[0] if ids else None),
-        "matched_term": matched_term,
-        "record_type": chosen_row.get("record_type"),
+        "ncbi_id": None if ambiguous else (ids[0] if ids else None),
+        "matched_term": descriptor_hits[0][1] if descriptor_hits else None,
+        "record_type": None if ambiguous else (first.get("record_type") or None),
+        "candidates": candidates,
     }
 
 
@@ -2618,10 +2706,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _print_json({"error": "incompatible_checkpoint", "message": str(exc)}, stream=sys.stderr)
         return 1
     except ProviderError as exc:
-        _print_json(
-            {"error": "provider_failure", "source": exc.source, "kind": exc.kind},
-            stream=sys.stderr,
-        )
+        payload = {"error": "provider_failure", "source": exc.source, "kind": exc.kind}
+        if exc.status is not None:
+            payload["status"] = int(exc.status)
+        _print_json(payload, stream=sys.stderr)
         return 3
     except Exception:
         _print_json({"error": "internal_error"}, stream=sys.stderr)

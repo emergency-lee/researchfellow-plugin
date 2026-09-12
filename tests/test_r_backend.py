@@ -197,23 +197,55 @@ def test_supported_matrix_records_exact_conditions():
     assert ("logistic", "overlap", "error", "RD", "overlap", "bootstrap_iid_refit_nuisance") in keys
     assert ("logistic", "doubly_robust", "error", "RD", "ATE", "bootstrap_iid_refit_nuisance") in keys
     assert ("logistic", "none", "complete_case", "OR", "conditional", "glm_wald") in keys
+    assert ("firth_logistic", "none", "error", "OR", "conditional", "firth_profile_likelihood") in keys
+    assert ("firth_logistic", "none", "complete_case", "OR", "conditional", "firth_profile_likelihood") in keys
+    assert ("firth_logistic", "multivariable", "error", "OR", "conditional", "firth_profile_likelihood") in keys
+    assert ("firth_logistic", "multivariable", "complete_case", "OR", "conditional", "firth_profile_likelihood") in keys
+    assert ("logistic", "multivariable", "mice", "OR", "conditional", "rubin_barnard_rubin") in keys
     for row in rows:
-        assert row["primary_method"] == "logistic"
+        assert row["primary_method"] in {"logistic", "firth_logistic"}
         if row["confounding_strategy"] in {"none", "multivariable"}:
             assert row["measure"] == "OR"
+            assert row["target"] == "conditional"
         else:
+            assert row["primary_method"] == "logistic"
             assert row["measure"] in {"RD", "RR"}
 
 
-def test_mice_rejected_without_placeholder():
-    plan = base_plan(missing_data="mice")
+def test_mice_alias_tokens_still_rejected():
+    for token in ("mi", "multiple_imputation", "multiple-imputation"):
+        plan = base_plan(missing_data=token)
+        with pytest.raises(rb.UnsupportedRAnalysis) as exc:
+            rb.validate_plan(plan)
+        assert exc.value.code == "unsupported_mice"
+        out = rb.run_r_analysis(plan, "/nonexistent.csv", "/tmp")
+        assert out["primary"]["status"] == "unsupported"
+        assert out["primary"]["diagnostics"]["reason"] == "unsupported_mice"
+        assert out["primary"]["estimate"] is None
+
+
+def test_mice_rejected_outside_multivariable_logistic():
+    none_plan = base_plan(confounding_strategy="none", covariates=[], missing_data="mice")
     with pytest.raises(rb.UnsupportedRAnalysis) as exc:
-        rb.validate_plan(plan)
+        rb.validate_plan(none_plan)
     assert exc.value.code == "unsupported_mice"
-    out = rb.run_r_analysis(plan, "/nonexistent.csv", "/tmp")
+    gcomp = marginal_plan("gcomp", "RD")
+    gcomp["missing_data"] = "mice"
+    out = rb.run_r_analysis(gcomp, "/nonexistent.csv", "/tmp")
     assert out["primary"]["status"] == "unsupported"
     assert out["primary"]["diagnostics"]["reason"] == "unsupported_mice"
     assert out["primary"]["estimate"] is None
+
+
+def test_mice_multivariable_logistic_validates_defaults():
+    cfg = rb.validate_plan(base_plan(missing_data="mice"))
+    assert cfg["missing_data"] == "mice"
+    assert cfg["variance"] == "rubin_barnard_rubin"
+    assert cfg["imputation_method"] == "pmm"
+    assert cfg["imputation_m"] == 20
+    assert cfg["imputation_maxit"] == 10
+    assert cfg["imputation_seed"] == 20260912
+    assert cfg["strategy"] == "multivariable"
 
 
 def test_weighted_fine_gray_rejected():

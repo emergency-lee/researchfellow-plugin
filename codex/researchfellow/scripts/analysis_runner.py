@@ -20,7 +20,7 @@ import sys
 import tempfile
 import warnings
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 # Real-data gate check shares the SAME function state_tool.py uses, so an LLM
 # cannot bypass the gate by editing prose (FR-G4 last line of defense).
@@ -556,8 +556,25 @@ def _require_pandas():
     return pd
 
 
-def _read_csv_df(path: str):
-    return _require_pandas().read_csv(path)
+def _gee_cluster_csv_dtype(spec: Optional[Mapping[str, Any]]) -> Optional[Dict[str, type]]:
+    """String dtype for declared GEE cluster/id columns. Other methods unchanged."""
+    if not isinstance(spec, Mapping):
+        return None
+    if spec.get("primary_method") != "gee_logistic":
+        return None
+    dtype: Dict[str, type] = {}
+    for key in ("cluster_var", "id_var"):
+        name = spec.get(key)
+        if isinstance(name, str) and name.strip():
+            dtype[name.strip()] = str
+    return dtype or None
+
+
+def _read_csv_df(path: str, dtype: Optional[Dict[str, type]] = None):
+    pandas = _require_pandas()
+    if dtype:
+        return pandas.read_csv(path, dtype=dtype)
+    return pandas.read_csv(path)
 
 
 def _load_records_df(records: List[Dict]):
@@ -569,7 +586,7 @@ def _counts_from_df(df) -> Dict[str, int]:
     return counts_from_individual(df)
 
 
-def _load_data(data_path: str):
+def _load_data(data_path: str, dtype: Optional[Dict[str, type]] = None):
     """Load individual records or aggregate counts. Does not fit models."""
     individual_df = None
     try:
@@ -588,7 +605,7 @@ def _load_data(data_path: str):
                     raise AnalysisContractError("aggregate counts are invalid")
                 counts = raw_counts
         else:
-            individual_df = _read_csv_df(data_path)
+            individual_df = _read_csv_df(data_path, dtype=dtype)
             counts = _counts_from_df(individual_df)
     except MissingDependency as exc:
         print(
@@ -607,10 +624,10 @@ def _load_and_fit(data_path: str, plan: Optional[Dict[str, Any]] = None):
     Plan is required for covariates, Cox column lists, and engine selection.
     Without a plan this is the unadjusted logistic / count-only route.
     """
-    individual_df, counts = _load_data(data_path)
-    spec = validate_plan(plan, purpose="execute") if plan else default_legacy_spec(
-        individual=individual_df is not None
-    )
+    spec = validate_plan(plan, purpose="execute") if plan else None
+    individual_df, counts = _load_data(data_path, dtype=_gee_cluster_csv_dtype(spec))
+    if spec is None:
+        spec = default_legacy_spec(individual=individual_df is not None)
     if spec["primary_method"] == "cox_ph":
         if individual_df is None:
             raise AnalysisContractError("Cox PH requires individual-level records")
@@ -821,7 +838,7 @@ def _execute_mode(
         spec = validate_plan(raw_plan, purpose="execute") if raw_plan else None
         if source == "real" and plan_enables_test_mode(raw_plan, spec):
             raise AnalysisContractError("test_mode is not allowed for real analysis")
-        individual_df, counts = _load_data(data_path)
+        individual_df, counts = _load_data(data_path, dtype=_gee_cluster_csv_dtype(spec))
         if spec is None:
             spec = default_legacy_spec(individual=individual_df is not None)
             if spec["primary_method"] == "aggregate":

@@ -7,7 +7,9 @@ LOCAL_FAILED <- new.env(parent = emptyenv())
 
 failed <- function(code, extra = NULL) {
   LOCAL_FAILED$code <- code
-  LOCAL_FAILED$extra <- extra
+  if (!is.null(extra)) {
+    LOCAL_FAILED$extra <- extra
+  }
   stop(code, call. = FALSE)
 }
 
@@ -496,6 +498,819 @@ logistic_or <- function(dat, y, a, x, variance) {
   )
 }
 
+logistic_log_or <- function(dat, y, a, x) {
+  fml <- make_formula(y, c(a, x))
+  mm <- tryCatch(
+    stats::model.matrix(fml, data = dat),
+    error = function(e) failed("singular_fit")
+  )
+  if (is.null(mm) || !is.matrix(mm) || nrow(mm) != nrow(dat) || ncol(mm) < 2) {
+    failed("singular_fit")
+  }
+  if (any(!is.finite(mm))) {
+    failed("singular_fit")
+  }
+  if (qr(mm)$rank < ncol(mm)) {
+    failed("singular_fit")
+  }
+  fit <- fit_outcome(dat, y, a, x)
+  cf <- stats::coef(fit)
+  if (!a %in% names(cf)) {
+    failed("exposure_coef_missing")
+  }
+  beta <- finite_or_fail(unname(cf[[a]]), "nonfinite_coef")
+  vc <- tryCatch(stats::vcov(fit), error = function(e) failed("vcov_failed"))
+  if (!a %in% colnames(vc) || !is.finite(vc[a, a]) || vc[a, a] < 0) {
+    failed("vcov_failed")
+  }
+  list(
+    coef = beta,
+    var = as.numeric(vc[a, a]),
+    k = as.integer(ncol(mm)),
+    converged = TRUE
+  )
+}
+
+mice_logged_class <- function(ev) {
+  if (is.null(ev) || (is.data.frame(ev) && nrow(ev) == 0)) {
+    return("none")
+  }
+  meths <- tolower(as.character(ev$meth))
+  if (any(meths %in% c("collinear"))) {
+    return("hard_collinear")
+  }
+  if (any(meths %in% c("constant"))) {
+    return("hard_constant")
+  }
+  "unclassified"
+}
+
+fail_mice_logged <- function(cls) {
+  if (identical(cls, "hard_collinear")) {
+    failed("mice_logged_collinear")
+  }
+  if (identical(cls, "hard_constant")) {
+    failed("mice_logged_constant")
+  }
+  if (identical(cls, "unclassified")) {
+    failed("mice_logged_event_unclassified")
+  }
+}
+
+label_set_ok <- function(got_labs, declared_labs) {
+  if (is.null(got_labs) || is.null(declared_labs)) {
+    return(FALSE)
+  }
+  got_labs <- as.character(got_labs)
+  declared_labs <- as.character(declared_labs)
+  if (length(got_labs) != length(declared_labs)) {
+    return(FALSE)
+  }
+  if (length(got_labs) == 0) {
+    return(FALSE)
+  }
+  if (anyNA(got_labs) || anyNA(declared_labs)) {
+    return(FALSE)
+  }
+  if (any(!nzchar(got_labs)) || any(!nzchar(declared_labs))) {
+    return(FALSE)
+  }
+  if (any(duplicated(got_labs)) || any(duplicated(declared_labs))) {
+    return(FALSE)
+  }
+  setequal(got_labs, declared_labs)
+}
+
+same_method_vec <- function(got, declared) {
+  if (is.null(got) || is.null(declared)) {
+    return(FALSE)
+  }
+  ng <- names(got)
+  nd <- names(declared)
+  if (!label_set_ok(ng, nd)) {
+    return(FALSE)
+  }
+  g <- as.character(got[nd])
+  d <- as.character(declared)
+  identical(unname(g), unname(d))
+}
+
+same_pred_matrix <- function(got, declared) {
+  if (is.null(got) || is.null(declared)) {
+    return(FALSE)
+  }
+  g <- as.matrix(got)
+  d <- as.matrix(declared)
+  if (!identical(dim(g), dim(d))) {
+    return(FALSE)
+  }
+  rn <- rownames(d)
+  cn <- colnames(d)
+  grn <- rownames(g)
+  gcn <- colnames(g)
+  if (!label_set_ok(grn, rn) || !label_set_ok(gcn, cn)) {
+    return(FALSE)
+  }
+  g <- g[rn, cn, drop = FALSE]
+  isTRUE(all.equal(as.numeric(g), as.numeric(d), tolerance = 0, check.attributes = FALSE))
+}
+
+classify_mice_events <- function(imp, declared_method, declared_pred) {
+  cls <- mice_logged_class(imp$loggedEvents)
+  method_ok <- same_method_vec(imp$method, declared_method)
+  pred_ok <- same_pred_matrix(imp$predictorMatrix, declared_pred)
+  if (!method_ok || !pred_ok) {
+    if (identical(cls, "none")) {
+      failed("mice_predictor_altered")
+    }
+    fail_mice_logged(cls)
+    failed("mice_predictor_altered")
+  }
+  if (!identical(cls, "none")) {
+    fail_mice_logged(cls)
+  }
+  list(
+    class = "none",
+    n_logged = if (is.null(imp$loggedEvents)) 0L else as.integer(nrow(imp$loggedEvents))
+  )
+}
+
+rubin_barnard_pool <- function(betas, vars, n, k, m) {
+  if (length(betas) != m || length(vars) != m) {
+    failed("imputation_model_failed")
+  }
+  if (any(!is.finite(betas)) || any(!is.finite(vars)) || any(vars < 0)) {
+    failed("nonfinite_estimate")
+  }
+  qbar <- mean(betas)
+  ubar <- mean(vars)
+  b <- stats::var(betas)
+  if (!is.finite(b)) {
+    b <- 0
+  }
+  t <- ubar + (1 + 1 / m) * b
+  if (!is.finite(qbar) || !is.finite(ubar) || !is.finite(t) || t < 0) {
+    failed("nonfinite_estimate")
+  }
+  dfcom <- as.numeric(n) - as.numeric(k)
+  if (!is.finite(dfcom) || dfcom <= 0) {
+    failed("insufficient_rows")
+  }
+  lambda <- if (!is.finite(t) || t == 0) 0 else ((1 + 1 / m) * b) / t
+  if (!is.finite(lambda) || lambda < 0) {
+    failed("nonfinite_estimate")
+  }
+  tmp <- (1 - lambda) * (1 + dfcom) * dfcom
+  denom <- (dfcom + 3) * (m - 1) + (lambda * lambda) * tmp
+  if (!is.finite(denom) || denom <= 0) {
+    failed("nonfinite_estimate")
+  }
+  df <- (m - 1) * tmp / denom
+  if (!is.finite(df) || df <= 0) {
+    failed("nonfinite_estimate")
+  }
+  tcrit <- stats::qt(0.975, df)
+  if (!is.finite(tcrit) || tcrit <= 0) {
+    failed("nonfinite_estimate")
+  }
+  se <- sqrt(t)
+  lo_log <- qbar - tcrit * se
+  hi_log <- qbar + tcrit * se
+  estimate <- finite_or_fail(exp(qbar))
+  lo <- finite_or_fail(exp(lo_log))
+  hi <- finite_or_fail(exp(hi_log))
+  if (lo > hi) {
+    failed("invalid_ci")
+  }
+  list(
+    qbar = qbar,
+    ubar = ubar,
+    b = b,
+    t = t,
+    df = df,
+    lambda = lambda,
+    se = se,
+    estimate = estimate,
+    ci_lower = lo,
+    ci_upper = hi,
+    dfcom = dfcom
+  )
+}
+
+chain_aggregate <- function(imp) {
+  if (is.null(imp) || is.null(imp$chainMean)) {
+    return(list(
+      iteration = NA_integer_,
+      max_abs_last_chain_mean = NA_real_,
+      max_abs_last_chain_var = NA_real_
+    ))
+  }
+  cm <- imp$chainMean
+  cv <- imp$chainVar
+  last_it <- dim(cm)[2]
+  last_mean <- cm[, last_it, , drop = TRUE]
+  last_var <- if (is.null(cv)) NA_real_ else cv[, last_it, , drop = TRUE]
+  list(
+    iteration = as.integer(imp$iteration),
+    max_abs_last_chain_mean = as.numeric(max(abs(last_mean), na.rm = TRUE)),
+    max_abs_last_chain_var = if (all(is.na(last_var))) NA_real_ else as.numeric(max(abs(last_var), na.rm = TRUE))
+  )
+}
+
+prepare_mice_data <- function(dat, cfg, y, a, x, n_original) {
+  if (length(x) < 1) {
+    failed("mice_requires_covariates")
+  }
+  yv <- suppressWarnings(as.numeric(dat[[y]]))
+  av <- suppressWarnings(as.numeric(dat[[a]]))
+  if (length(yv) != n_original || length(av) != n_original) {
+    failed("non_numeric_binary")
+  }
+  if (any(is.na(yv)) || any(!is.finite(yv)) || any(is.na(av)) || any(!is.finite(av))) {
+    failed("missing_exposure_or_outcome")
+  }
+  if (!is_binary01(yv) || !is_binary01(av)) {
+    failed("non_binary_01")
+  }
+  dat[[y]] <- yv
+  dat[[a]] <- av
+  if (length(unique(av)) < 2) {
+    failed("empty_exposure_arm")
+  }
+  if (length(unique(yv)) < 2) {
+    failed("outcome_no_variation")
+  }
+  n_missing_cov <- list()
+  for (nm in x) {
+    v <- dat[[nm]]
+    if (is.character(v) || is.factor(v)) {
+      stripped <- trimws(as.character(v))
+      if (all(!nzchar(stripped) | is.na(stripped))) {
+        failed("covariate_all_missing")
+      }
+      failed("non_numeric_covariate")
+    }
+    if (is.logical(v)) {
+      if (all(is.na(v))) {
+        failed("covariate_all_missing")
+      }
+      failed("non_numeric_covariate")
+    }
+    if (!is_numeric_cov(v)) {
+      failed("non_numeric_covariate")
+    }
+    vnum <- suppressWarnings(as.numeric(v))
+    if (length(vnum) != n_original) {
+      failed("non_numeric_covariate")
+    }
+    obs_mask <- !is.na(vnum)
+    obs <- vnum[obs_mask]
+    if (any(!is.finite(obs))) {
+      failed("non_numeric_covariate")
+    }
+    n_miss <- as.integer(sum(!obs_mask))
+    n_missing_cov[[nm]] <- n_miss
+    if (n_miss == n_original || length(obs) == 0) {
+      failed("covariate_all_missing")
+    }
+    if (n_miss > 0 && length(obs) < 2) {
+      failed("covariate_no_donors")
+    }
+    if (length(unique(obs)) < 2) {
+      failed("covariate_constant")
+    }
+    dat[[nm]] <- vnum
+  }
+  analytic <- dat[, c(y, a, x), drop = FALSE]
+  cc <- stats::complete.cases(analytic)
+  n_cc <- as.integer(sum(cc))
+  if (n_cc >= 2) {
+    mm <- tryCatch(
+      stats::model.matrix(make_formula(y, c(a, x)), data = dat[cc, , drop = FALSE]),
+      error = function(e) NULL
+    )
+    if (is.null(mm) || !is.matrix(mm) || qr(mm)$rank < ncol(mm)) {
+      failed("singular_fit")
+    }
+  }
+  list(
+    dat = dat,
+    n_original = n_original,
+    n_analyzed = n_original,
+    n_excluded = 0L,
+    events = as.integer(sum(yv == 1)),
+    n_exposed = as.integer(sum(av == 1)),
+    n_unexposed = as.integer(sum(av == 0)),
+    events_exposed = as.integer(sum(av == 1 & yv == 1)),
+    events_unexposed = as.integer(sum(av == 0 & yv == 1)),
+    n_missing_cov = n_missing_cov,
+    n_missing_total = as.integer(sum(unlist(n_missing_cov)))
+  )
+}
+
+if (!exists("rf_mice_impute", mode = "function")) {
+  rf_mice_impute <- function(...) {
+    mice::mice(...)
+  }
+}
+if (!exists("rf_mice_fit_ok", mode = "function")) {
+  rf_mice_fit_ok <- function(i, m) TRUE
+}
+
+run_mice_imputations <- function(analytic, method_vec, pred, m, maxit, seed) {
+  if (!requireNamespace("mice", quietly = TRUE)) {
+    failed("missing_r_package_mice")
+  }
+  imp <- withCallingHandlers(
+    tryCatch(
+      rf_mice_impute(
+        analytic,
+        m = as.integer(m),
+        maxit = as.integer(maxit),
+        seed = as.integer(seed),
+        method = method_vec,
+        predictorMatrix = pred,
+        printFlag = FALSE
+      ),
+      error = function(e) {
+        msg <- conditionMessage(e)
+        if (grepl("^[a-z0-9_]+$", msg, perl = TRUE)) {
+          failed(msg)
+        }
+        if (grepl("donor", msg, ignore.case = TRUE)) {
+          failed("mice_no_donors")
+        }
+        failed("mice_failed")
+      }
+    ),
+    warning = function(w) {
+      msg <- conditionMessage(w)
+      if (grepl("logged events", msg, ignore.case = TRUE)) {
+        invokeRestart("muffleWarning")
+      } else if (grepl("number of logged", msg, ignore.case = TRUE)) {
+        invokeRestart("muffleWarning")
+      } else {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+  if (is.null(imp)) {
+    failed("mice_failed")
+  }
+  log_info <- classify_mice_events(imp, method_vec, pred)
+  list(imp = imp, log_info = log_info)
+}
+
+fit_completed_imputations <- function(dat, cfg, m, completed_list) {
+  y <- cfg$outcome_var
+  a <- cfg$exposure_var
+  x <- cfg$covariates
+  analytic_cols <- c(y, a, x)
+  betas <- rep(NA_real_, m)
+  vars <- rep(NA_real_, m)
+  ks <- rep(NA_integer_, m)
+  for (i in seq_len(m)) {
+    LOCAL_FAILED$extra <- list(
+      imputation = list(
+        m_attempted = as.integer(m),
+        m_successful = as.integer(i - 1L),
+        failed_index = as.integer(i)
+      )
+    )
+    if (!isTRUE(rf_mice_fit_ok(i, m))) {
+      failed("glm_not_converged")
+    }
+    di <- completed_list[[i]]
+    if (is.null(di) || !is.data.frame(di) || nrow(di) != nrow(dat)) {
+      failed("imputation_incomplete")
+    }
+    used <- di[, analytic_cols, drop = FALSE]
+    if (any(!stats::complete.cases(used))) {
+      failed("imputation_incomplete")
+    }
+    fit_i <- tryCatch(
+      logistic_log_or(used, y, a, x),
+      error = function(e) {
+        code <- LOCAL_FAILED$code
+        if (is.null(code) || !nzchar(code)) {
+          code <- "imputation_model_failed"
+        }
+        LOCAL_FAILED$code <- code
+        LOCAL_FAILED$extra <- list(
+          imputation = list(
+            m_attempted = as.integer(m),
+            m_successful = as.integer(i - 1L),
+            failed_index = as.integer(i)
+          )
+        )
+        stop(code, call. = FALSE)
+      }
+    )
+    betas[[i]] <- fit_i$coef
+    vars[[i]] <- fit_i$var
+    ks[[i]] <- fit_i$k
+  }
+  if (length(unique(ks)) != 1 || !is.finite(ks[[1]])) {
+    failed("singular_fit")
+  }
+  LOCAL_FAILED$extra <- NULL
+  list(betas = betas, vars = vars, k = as.integer(ks[[1]]))
+}
+
+analyze_mice <- function(cfg, prep) {
+  dat <- prep$dat
+  y <- cfg$outcome_var
+  a <- cfg$exposure_var
+  x <- cfg$covariates
+  m <- as.integer(cfg$imputation_m)
+  maxit <- as.integer(cfg$imputation_maxit)
+  seed <- as.integer(cfg$imputation_seed)
+  method_name <- scalar_chr(cfg$imputation_method, "pmm")
+  if (!identical(method_name, "pmm")) {
+    failed("unsupported_imputation_method")
+  }
+  if (!requireNamespace("mice", quietly = TRUE)) {
+    failed("missing_r_package_mice")
+  }
+  analytic_cols <- c(y, a, x)
+  analytic <- dat[, analytic_cols, drop = FALSE]
+  n_miss <- prep$n_missing_total
+  no_missing <- isTRUE(n_miss == 0)
+  method_vec <- rep("", length(analytic_cols))
+  names(method_vec) <- analytic_cols
+  if (!no_missing) {
+    for (nm in x) {
+      if (prep$n_missing_cov[[nm]] > 0) {
+        method_vec[[nm]] <- "pmm"
+      }
+    }
+  }
+  pred <- matrix(1, length(analytic_cols), length(analytic_cols), dimnames = list(analytic_cols, analytic_cols))
+  diag(pred) <- 0
+  completed <- vector("list", m)
+  log_info <- list(class = "none", n_logged = 0L)
+  chain <- list(iteration = NA_integer_, max_abs_last_chain_mean = NA_real_, max_abs_last_chain_var = NA_real_)
+  if (no_missing) {
+    for (i in seq_len(m)) {
+      completed[[i]] <- analytic
+    }
+  } else {
+    run <- run_mice_imputations(analytic, method_vec, pred, m, maxit, seed)
+    imp <- run$imp
+    log_info <- run$log_info
+    chain <- chain_aggregate(imp)
+    for (i in seq_len(m)) {
+      completed[[i]] <- tryCatch(
+        mice::complete(imp, i),
+        error = function(e) failed("imputation_incomplete")
+      )
+    }
+  }
+  fits <- fit_completed_imputations(dat, cfg, m, completed)
+  pooled <- rubin_barnard_pool(fits$betas, fits$vars, prep$n_analyzed, fits$k, m)
+  mice_ver <- as.character(utils::packageVersion("mice"))
+  imputations <- lapply(seq_len(m), function(i) {
+    list(
+      index = jsonlite::unbox(as.integer(i)),
+      log_or = jsonlite::unbox(fits$betas[[i]]),
+      variance = jsonlite::unbox(fits$vars[[i]]),
+      converged = jsonlite::unbox(TRUE)
+    )
+  })
+  missing_cov <- lapply(x, function(nm) jsonlite::unbox(as.integer(prep$n_missing_cov[[nm]])))
+  names(missing_cov) <- x
+  note <- paste(
+    "algorithmic completion is not MAR justification or proven imputation-chain convergence;",
+    "users must review. This route is ordinary logistic MICE+PMM with Rubin/Barnard-Rubin",
+    "pooling of the log odds ratio only; not general MI, clustered pooling, or Firth pooling."
+  )
+  primary_diag <- list(
+    reason = NA_character_,
+    strategy = jsonlite::unbox("multivariable"),
+    estimator = jsonlite::unbox("mice_logistic_glm"),
+    variance_method = jsonlite::unbox("rubin_barnard_rubin"),
+    doubly_robust = jsonlite::unbox(FALSE),
+    method = jsonlite::unbox("logistic"),
+    log_or = jsonlite::unbox(pooled$qbar),
+    fit_converged = jsonlite::unbox(TRUE)
+  )
+  primary <- list(
+    status = jsonlite::unbox("ok"),
+    estimate = jsonlite::unbox(pooled$estimate),
+    ci_lower = jsonlite::unbox(pooled$ci_lower),
+    ci_upper = jsonlite::unbox(pooled$ci_upper),
+    effect_measure = jsonlite::unbox("OR"),
+    n = jsonlite::unbox(prep$n_analyzed),
+    events = jsonlite::unbox(prep$events),
+    diagnostics = primary_diag
+  )
+  result_cells <- list(
+    primary_estimate = cell(pooled$estimate, unit_for("OR"), "conditional odds ratio"),
+    primary_ci_lower = cell(pooled$ci_lower, unit_for("OR"), "95% Rubin-Barnard-Rubin t CI lower"),
+    primary_ci_upper = cell(pooled$ci_upper, unit_for("OR"), "95% Rubin-Barnard-Rubin t CI upper"),
+    n_total = cell(prep$n_original, "count", "original rows"),
+    n_analyzed = cell(prep$n_analyzed, "count", "analyzed rows"),
+    events = cell(prep$events, "count", "events"),
+    log_or = cell(pooled$qbar, "log_odds_ratio", "pooled log odds ratio")
+  )
+  diagnostics <- list(
+    n_original = jsonlite::unbox(prep$n_original),
+    n_analyzed = jsonlite::unbox(prep$n_analyzed),
+    n_excluded_missing = jsonlite::unbox(prep$n_excluded),
+    n_exposed = jsonlite::unbox(prep$n_exposed),
+    n_unexposed = jsonlite::unbox(prep$n_unexposed),
+    events_exposed = jsonlite::unbox(prep$events_exposed),
+    events_unexposed = jsonlite::unbox(prep$events_unexposed),
+    covariates = as.list(x),
+    missing_data = jsonlite::unbox("mice"),
+    target = jsonlite::unbox("conditional"),
+    variance_method = jsonlite::unbox("rubin_barnard_rubin"),
+    estimator = jsonlite::unbox("mice_logistic_glm"),
+    doubly_robust = jsonlite::unbox(FALSE),
+    log_or_coef = jsonlite::unbox(pooled$qbar),
+    primary_method = jsonlite::unbox("logistic"),
+    fit_converged = jsonlite::unbox(TRUE),
+    mice_version = jsonlite::unbox(mice_ver),
+    r_version = jsonlite::unbox(paste(R.version$major, R.version$minor, sep = ".")),
+    imputation = list(
+      method = jsonlite::unbox("pmm"),
+      m_requested = jsonlite::unbox(as.integer(m)),
+      m_attempted = jsonlite::unbox(as.integer(m)),
+      m_successful = jsonlite::unbox(as.integer(m)),
+      maxit = jsonlite::unbox(as.integer(maxit)),
+      seed = jsonlite::unbox(as.integer(seed)),
+      no_missing_to_impute = jsonlite::unbox(no_missing),
+      logged_event_class = jsonlite::unbox(log_info$class),
+      n_logged_events = jsonlite::unbox(as.integer(log_info$n_logged)),
+      note = jsonlite::unbox(note)
+    ),
+    pooling = list(
+      method = jsonlite::unbox("rubin_barnard_rubin"),
+      log_or = jsonlite::unbox(pooled$qbar),
+      within_variance = jsonlite::unbox(pooled$ubar),
+      between_variance = jsonlite::unbox(pooled$b),
+      total_variance = jsonlite::unbox(pooled$t),
+      df = jsonlite::unbox(pooled$df),
+      fmi = jsonlite::unbox(pooled$lambda),
+      n = jsonlite::unbox(as.integer(prep$n_analyzed)),
+      k = jsonlite::unbox(as.integer(fits$k)),
+      dfcom = jsonlite::unbox(pooled$dfcom)
+    ),
+    imputations = imputations,
+    missing = list(
+      covariates = missing_cov,
+      exposure = jsonlite::unbox(0L),
+      outcome = jsonlite::unbox(0L),
+      total_covariate = jsonlite::unbox(as.integer(n_miss))
+    ),
+    chain = list(
+      iteration = jsonlite::unbox(chain$iteration),
+      max_abs_last_chain_mean = jsonlite::unbox(chain$max_abs_last_chain_mean),
+      max_abs_last_chain_var = jsonlite::unbox(chain$max_abs_last_chain_var),
+      note = jsonlite::unbox("aggregate chain summaries are not proof of imputation-chain convergence or MAR")
+    )
+  )
+  list(primary = primary, result_cells = result_cells, software = software_info(), diagnostics = diagnostics)
+}
+
+# logistf 1.26.1 defaults (logistf.control / logistpl.control). Used when the
+# package is present and as explicit inspection tolerances.
+FIRTH_FIT_MAXIT <- 25L
+FIRTH_FIT_LCONV <- 0.00001
+FIRTH_FIT_GCONV <- 0.00001
+FIRTH_FIT_XCONV <- 0.00001
+FIRTH_PL_MAXIT <- 100L
+FIRTH_PL_LCONV <- 0.00001
+FIRTH_PL_XCONV <- 0.00001
+
+firth_warn_to_code <- function(msg) {
+  if (grepl("singular|rank-deficient|not defined", msg, ignore.case = TRUE)) {
+    return("singular_fit")
+  }
+  NULL
+}
+
+firth_control_args <- function() {
+  if (requireNamespace("logistf", quietly = TRUE)) {
+    return(list(
+      fit = logistf::logistf.control(
+        maxit = FIRTH_FIT_MAXIT,
+        lconv = FIRTH_FIT_LCONV,
+        gconv = FIRTH_FIT_GCONV,
+        xconv = FIRTH_FIT_XCONV
+      ),
+      pl = logistf::logistpl.control(
+        maxit = FIRTH_PL_MAXIT,
+        lconv = FIRTH_PL_LCONV,
+        xconv = FIRTH_PL_XCONV
+      )
+    ))
+  }
+  list(
+    fit = list(maxit = FIRTH_FIT_MAXIT, lconv = FIRTH_FIT_LCONV, gconv = FIRTH_FIT_GCONV, xconv = FIRTH_FIT_XCONV),
+    pl = list(maxit = FIRTH_PL_MAXIT, lconv = FIRTH_PL_LCONV, xconv = FIRTH_PL_XCONV)
+  )
+}
+
+# Default fitter. Tests may prepend a replacement; do not treat emission as execution.
+if (!exists("rf_firth_fit", mode = "function")) {
+  rf_firth_fit <- function(...) {
+    if (!requireNamespace("logistf", quietly = TRUE)) {
+      failed("missing_r_package_logistf")
+    }
+    logistf::logistf(...)
+  }
+}
+
+firth_named <- function(vec, name, idx) {
+  if (!is.null(names(vec)) && name %in% names(vec)) {
+    return(unname(vec[[name]]))
+  }
+  if (length(vec) >= idx) {
+    return(unname(vec[[idx]]))
+  }
+  NA_real_
+}
+
+inspect_firth_convergence <- function(fit, control, plcontrol, exposure, exposure_idx) {
+  conv <- as.numeric(unname(fit$conv))
+  if (length(conv) != 3 || any(!is.finite(conv))) {
+    failed("firth_not_converged")
+  }
+  if (!(isTRUE(conv[[1]] <= control$lconv) && isTRUE(conv[[2]] <= control$gconv) && isTRUE(conv[[3]] <= control$xconv))) {
+    failed("firth_not_converged")
+  }
+  full_iter <- NA_integer_
+  if (!is.null(fit$iter)) {
+    if (!is.null(names(fit$iter)) && "full" %in% names(fit$iter)) {
+      full_iter <- as.integer(unname(fit$iter[["full"]]))
+    } else {
+      full_iter <- as.integer(unname(fit$iter[[1]]))
+    }
+  }
+  if (!is.finite(full_iter) || full_iter >= control$maxit) {
+    failed("firth_not_converged")
+  }
+  mci <- NA_character_
+  if (!is.null(fit$method.ci)) {
+    if (!is.null(names(fit$method.ci)) && exposure %in% names(fit$method.ci)) {
+      mci <- as.character(unname(fit$method.ci[[exposure]]))
+    } else if (length(fit$method.ci) >= exposure_idx) {
+      mci <- as.character(unname(fit$method.ci[[exposure_idx]]))
+    }
+  }
+  if (!identical(mci, "Profile Likelihood")) {
+    failed("firth_profile_not_converged")
+  }
+  pl_iter <- fit$pl.iter
+  if (is.null(pl_iter)) {
+    failed("firth_profile_not_converged")
+  }
+  pl_mat <- as.matrix(pl_iter)
+  if (nrow(pl_mat) < exposure_idx || ncol(pl_mat) < 2) {
+    failed("firth_profile_not_converged")
+  }
+  lower_iter <- as.numeric(pl_mat[exposure_idx, 1])
+  upper_iter <- as.numeric(pl_mat[exposure_idx, 2])
+  if (!is.finite(lower_iter) || !is.finite(upper_iter) || lower_iter >= plcontrol$maxit || upper_iter >= plcontrol$maxit) {
+    failed("firth_profile_not_converged")
+  }
+  pl_conv <- fit$pl.conv
+  if (is.null(pl_conv)) {
+    failed("firth_profile_not_converged")
+  }
+  pc <- as.matrix(pl_conv)
+  row <- NULL
+  rn <- rownames(pc)
+  if (!is.null(rn) && as.character(exposure_idx) %in% rn) {
+    row <- as.numeric(pc[as.character(exposure_idx), ])
+  } else if (nrow(pc) == 1) {
+    row <- as.numeric(pc[1, ])
+  }
+  if (is.null(row) || length(row) < 4 || any(!is.finite(row))) {
+    failed("firth_profile_not_converged")
+  }
+  if (!(isTRUE(row[[1]] <= plcontrol$lconv) && isTRUE(row[[3]] <= plcontrol$lconv) &&
+        isTRUE(row[[2]] <= plcontrol$xconv) && isTRUE(row[[4]] <= plcontrol$xconv))) {
+    failed("firth_profile_not_converged")
+  }
+  list(
+    conv = conv,
+    full_iter = full_iter,
+    pl_lower_iter = lower_iter,
+    pl_upper_iter = upper_iter,
+    pl_conv = row
+  )
+}
+
+firth_logistic_or <- function(dat, y, a, x) {
+  fml <- make_formula(y, c(a, x))
+  mm <- tryCatch(
+    stats::model.matrix(fml, data = dat),
+    error = function(e) failed("singular_fit")
+  )
+  if (is.null(mm) || !is.matrix(mm) || nrow(mm) != nrow(dat) || ncol(mm) < 2) {
+    failed("singular_fit")
+  }
+  if (any(!is.finite(mm))) {
+    failed("singular_fit")
+  }
+  if (qr(mm)$rank < ncol(mm)) {
+    failed("singular_fit")
+  }
+  if (!a %in% colnames(mm)) {
+    failed("exposure_coef_missing")
+  }
+  exposure_idx <- as.integer(match(a, colnames(mm)))
+  ctrls <- firth_control_args()
+  control <- ctrls$fit
+  plcontrol <- ctrls$pl
+  warn_code <- NULL
+  fit <- withCallingHandlers(
+    tryCatch(
+      rf_firth_fit(
+        formula = fml,
+        data = dat,
+        firth = TRUE,
+        pl = TRUE,
+        alpha = 0.05,
+        control = control,
+        plcontrol = plcontrol,
+        plconf = exposure_idx,
+        flic = FALSE
+      ),
+      error = function(e) {
+        msg <- conditionMessage(e)
+        if (grepl("^[a-z0-9_]+$", msg, perl = TRUE)) {
+          failed(msg)
+        }
+        mapped <- firth_warn_to_code(msg)
+        if (!is.null(mapped)) {
+          failed(mapped)
+        }
+        failed("model_fit_failed")
+      }
+    ),
+    warning = function(w) {
+      mapped <- firth_warn_to_code(conditionMessage(w))
+      if (!is.null(mapped)) {
+        warn_code <<- mapped
+      }
+      invokeRestart("muffleWarning")
+    }
+  )
+  if (!is.null(warn_code)) {
+    failed(warn_code)
+  }
+  if (is.null(fit)) {
+    failed("model_fit_failed")
+  }
+  conv_info <- inspect_firth_convergence(fit, control, plcontrol, a, exposure_idx)
+  cf <- fit$coefficients
+  beta <- finite_or_fail(firth_named(cf, a, exposure_idx), "nonfinite_coef")
+  lo_beta <- finite_or_fail(firth_named(fit$ci.lower, a, exposure_idx), "nonfinite_estimate")
+  hi_beta <- finite_or_fail(firth_named(fit$ci.upper, a, exposure_idx), "nonfinite_estimate")
+  or <- finite_or_fail(exp(beta))
+  lo <- finite_or_fail(exp(lo_beta))
+  hi <- finite_or_fail(exp(hi_beta))
+  if (lo > hi) {
+    failed("invalid_ci")
+  }
+  pll <- NA_real_
+  if (!is.null(fit$loglik)) {
+    if (!is.null(names(fit$loglik)) && "full" %in% names(fit$loglik)) {
+      pll <- as.numeric(unname(fit$loglik[["full"]]))
+    } else {
+      pll <- as.numeric(unname(fit$loglik[[1]]))
+    }
+  }
+  if (!is.finite(pll)) {
+    failed("nonfinite_estimate")
+  }
+  logistf_ver <- if (requireNamespace("logistf", quietly = TRUE)) {
+    as.character(utils::packageVersion("logistf"))
+  } else {
+    NA_character_
+  }
+  list(
+    estimate = or,
+    ci_lower = lo,
+    ci_upper = hi,
+    coef = beta,
+    penalized_loglik = pll,
+    variance_method = "firth_profile_likelihood",
+    estimator = "firth_logistic",
+    doubly_robust = FALSE,
+    fit_converged = TRUE,
+    profile_converged = TRUE,
+    conv = conv_info$conv,
+    full_iter = conv_info$full_iter,
+    pl_lower_iter = conv_info$pl_lower_iter,
+    pl_upper_iter = conv_info$pl_upper_iter,
+    logistf_version = logistf_ver
+  )
+}
+
 point_only <- function(dat, cfg) {
   y <- cfg$outcome_var
   a <- cfg$exposure_var
@@ -637,11 +1452,14 @@ check_and_prepare <- function(dat, cfg) {
   }
   if (!is.null(cfg$id_var)) {
     idv <- dat[[cfg$id_var]]
-    if (any(duplicated(idv))) {
+    if (any(is.na(idv)) || any(duplicated(idv))) {
       failed("repeated_subjects_unsupported")
     }
   }
   n_original <- nrow(dat)
+  if (identical(cfg$missing_data, "mice")) {
+    return(prepare_mice_data(dat, cfg, y, a, x, n_original))
+  }
   used <- dat[, needed, drop = FALSE]
   cc <- stats::complete.cases(used)
   n_excluded <- as.integer(sum(!cc))
@@ -729,6 +1547,8 @@ software_info <- function() {
     packages = list(
       jsonlite = jsonlite::unbox(pkg_ver("jsonlite")),
       sandwich = jsonlite::unbox(pkg_ver("sandwich")),
+      logistf = jsonlite::unbox(pkg_ver("logistf")),
+      mice = jsonlite::unbox(pkg_ver("mice")),
       stats = jsonlite::unbox(as.character(getRversion()))
     ),
     engine = jsonlite::unbox("rf_binary_analysis"),
@@ -769,12 +1589,60 @@ build_failed <- function(code) {
 }
 
 analyze <- function(cfg, dat) {
+  LOCAL_FAILED$extra <- NULL
   prep <- check_and_prepare(dat, cfg)
   dat <- prep$dat
   strategy <- cfg$strategy
   measure <- cfg$measure
+  if (identical(cfg$missing_data, "mice")) {
+    return(analyze_mice(cfg, prep))
+  }
   if (identical(strategy, "none") || identical(strategy, "multivariable")) {
-    or <- logistic_or(dat, cfg$outcome_var, cfg$exposure_var, cfg$covariates, cfg$variance)
+    if (identical(cfg$primary_method, "firth_logistic")) {
+      or <- firth_logistic_or(dat, cfg$outcome_var, cfg$exposure_var, cfg$covariates)
+      ci_label <- "95% Firth profile-likelihood CI"
+      primary_diag <- list(
+        reason = NA_character_,
+        strategy = jsonlite::unbox(strategy),
+        estimator = jsonlite::unbox(or$estimator),
+        variance_method = jsonlite::unbox(or$variance_method),
+        doubly_robust = jsonlite::unbox(FALSE),
+        method = jsonlite::unbox("firth_logistic"),
+        log_or = jsonlite::unbox(or$coef),
+        fit_converged = jsonlite::unbox(TRUE),
+        profile_converged = jsonlite::unbox(TRUE),
+        penalized_loglik = jsonlite::unbox(or$penalized_loglik),
+        logistf_version = jsonlite::unbox(or$logistf_version)
+      )
+      extra_cells <- list(
+        log_or = cell(or$coef, "log_odds_ratio", "Firth log odds ratio"),
+        penalized_loglik = cell(or$penalized_loglik, "penalized_log_likelihood", "Firth penalized log-likelihood")
+      )
+      extra_diag <- list(
+        log_or_coef = jsonlite::unbox(or$coef),
+        penalized_loglik = jsonlite::unbox(or$penalized_loglik),
+        fit_converged = jsonlite::unbox(TRUE),
+        profile_converged = jsonlite::unbox(TRUE),
+        logistf_version = jsonlite::unbox(or$logistf_version),
+        r_version = jsonlite::unbox(paste(R.version$major, R.version$minor, sep = ".")),
+        primary_method = jsonlite::unbox("firth_logistic")
+      )
+    } else {
+      or <- logistic_or(dat, cfg$outcome_var, cfg$exposure_var, cfg$covariates, cfg$variance)
+      ci_label <- "95% CI"
+      primary_diag <- list(
+        reason = NA_character_,
+        strategy = jsonlite::unbox(strategy),
+        estimator = jsonlite::unbox(or$estimator),
+        variance_method = jsonlite::unbox(or$variance_method),
+        doubly_robust = jsonlite::unbox(FALSE)
+      )
+      extra_cells <- list()
+      extra_diag <- list(
+        log_or_coef = jsonlite::unbox(or$coef),
+        log_or_se = jsonlite::unbox(or$se)
+      )
+    }
     primary <- list(
       status = jsonlite::unbox("ok"),
       estimate = jsonlite::unbox(or$estimate),
@@ -783,22 +1651,21 @@ analyze <- function(cfg, dat) {
       effect_measure = jsonlite::unbox("OR"),
       n = jsonlite::unbox(prep$n_analyzed),
       events = jsonlite::unbox(prep$events),
-      diagnostics = list(
-        reason = NA_character_,
-        strategy = jsonlite::unbox(strategy),
-        estimator = jsonlite::unbox(or$estimator),
-        variance_method = jsonlite::unbox(or$variance_method),
-        doubly_robust = jsonlite::unbox(FALSE)
-      )
+      diagnostics = primary_diag
     )
     result_cells <- list(
       primary_estimate = cell(or$estimate, unit_for("OR"), label_for(strategy, "OR")),
-      primary_ci_lower = cell(or$ci_lower, unit_for("OR"), "95% CI lower"),
-      primary_ci_upper = cell(or$ci_upper, unit_for("OR"), "95% CI upper"),
+      primary_ci_lower = cell(or$ci_lower, unit_for("OR"), paste(ci_label, "lower")),
+      primary_ci_upper = cell(or$ci_upper, unit_for("OR"), paste(ci_label, "upper")),
       n_total = cell(prep$n_original, "count", "original rows"),
       n_analyzed = cell(prep$n_analyzed, "count", "analyzed rows"),
       events = cell(prep$events, "count", "events")
     )
+    if (length(extra_cells) > 0) {
+      for (nm in names(extra_cells)) {
+        result_cells[[nm]] <- extra_cells[[nm]]
+      }
+    }
     diagnostics <- list(
       n_original = jsonlite::unbox(prep$n_original),
       n_analyzed = jsonlite::unbox(prep$n_analyzed),
@@ -810,12 +1677,15 @@ analyze <- function(cfg, dat) {
       covariates = as.list(cfg$covariates),
       missing_data = jsonlite::unbox(cfg$missing_data),
       target = jsonlite::unbox("conditional"),
-      log_or_coef = jsonlite::unbox(or$coef),
-      log_or_se = jsonlite::unbox(or$se),
       variance_method = jsonlite::unbox(or$variance_method),
       estimator = jsonlite::unbox(or$estimator),
       doubly_robust = jsonlite::unbox(FALSE)
     )
+    if (length(extra_diag) > 0) {
+      for (nm in names(extra_diag)) {
+        diagnostics[[nm]] <- extra_diag[[nm]]
+      }
+    }
     return(list(primary = primary, result_cells = result_cells, software = software_info(), diagnostics = diagnostics))
   }
 
@@ -954,12 +1824,17 @@ normalize_cfg <- function(raw) {
   measure <- scalar_chr(raw$measure)
   missing_data <- scalar_chr(raw$missing_data, "error")
   target <- scalar_chr(raw$target, "ATE")
+  primary_method <- scalar_chr(raw$primary_method, "logistic")
   id_var <- raw$id_var
   if (is.null(id_var) || (is.atomic(id_var) && is.na(id_var)) || identical(id_var, "")) {
     id_var <- NULL
   } else {
     id_var <- require_ident(scalar_chr(id_var), "invalid_identifier")
   }
+  imputation_method <- scalar_chr(raw$imputation_method, NA_character_)
+  imputation_m <- scalar_int(raw$imputation_m, NA_integer_)
+  imputation_maxit <- scalar_int(raw$imputation_maxit, NA_integer_)
+  imputation_seed <- scalar_int(raw$imputation_seed, NA_integer_)
   list(
     exposure_var = exposure,
     outcome_var = outcome,
@@ -973,7 +1848,12 @@ normalize_cfg <- function(raw) {
     bootstrap_reps = scalar_int(raw$bootstrap_reps, 2000L),
     bootstrap_seed = scalar_int(raw$bootstrap_seed, 20260911L),
     test_mode = scalar_lgl(raw$test_mode, FALSE),
-    id_var = id_var
+    id_var = id_var,
+    primary_method = primary_method,
+    imputation_method = imputation_method,
+    imputation_m = imputation_m,
+    imputation_maxit = imputation_maxit,
+    imputation_seed = imputation_seed
   )
 }
 

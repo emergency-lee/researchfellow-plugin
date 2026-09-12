@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 - 2026-09-12
+
+### Added
+
+- Offline search evaluation against frozen reference sets: primary and seed-connected
+  new citation recovery, reviewed identity crosswalks, separate index probes, explicit
+  denominators and incomplete states. Artifact hashes check consistency; the helper
+  revision remains a caller-declared value. No global recall or relevance guarantee.
+- R Firth logistic conditional OR with penalized profile-likelihood intervals; Python
+  exchangeable binomial/logit GEE with cluster sandwich uncertainty; R numeric-covariate
+  PMM imputation with Rubin/Barnard–Rubin pooled conditional logistic OR. Exact supported
+  combinations and inference limits are documented in execution-support.md.
+- Optional R dependency manifests and the evaluator in the generated Codex package.
+  CI installs scoped Firth/MICE dependencies so numerical tests can execute.
+
+### Fixed
+
+- Long NCBI Eutils requests use form POST with the same PHI screening, secret redaction,
+  dates and per-attempt budget. A transport without POST fails before network access.
+- MeSH exact descriptor matches take precedence over same-name qualifiers and
+  pharmacological-action records; ambiguous descriptors remain unresolved.
+- GEE CSV cluster identifiers retain leading zeros; the public analysis specification
+  receives the R backend’s resolved estimand target and measure.
+
+
 ## 0.6.0 - 2026-09-12
 
 ### Added

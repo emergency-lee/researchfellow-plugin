@@ -127,7 +127,7 @@ class HttpResponse:
 
 
 class UrlLibTransport:
-    """stdlib urllib GET. No retries — source isolation is the caller's job."""
+    """stdlib urllib GET/POST. No retries — source isolation is the caller's job."""
 
     def get(
         self,
@@ -136,8 +136,44 @@ class UrlLibTransport:
         headers: Optional[Dict[str, str]] = None,
         timeout: int = 15,
     ) -> HttpResponse:
+        return self._request(url, headers=headers, timeout=timeout)
+
+    def post(
+        self,
+        url: str,
+        *,
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+        timeout: int = 15,
+    ) -> HttpResponse:
+        hdrs = dict(headers or {})
+        hdrs.setdefault("Content-Type", "application/x-www-form-urlencoded")
+        body = data
+        if body is not None and not isinstance(body, (bytes, bytearray)):
+            body = str(body).encode("utf-8")
+        return self._request(
+            url,
+            data=bytes(body) if body is not None else b"",
+            headers=hdrs,
+            timeout=timeout,
+            method="POST",
+        )
+
+    def _request(
+        self,
+        url: str,
+        *,
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+        timeout: int = 15,
+        method: Optional[str] = None,
+    ) -> HttpResponse:
         accessed = _now()
-        req = Request(url, headers=dict(headers or {}))
+        hdrs = dict(headers or {})
+        if method == "POST":
+            req = Request(url, data=data, headers=hdrs, method="POST")
+        else:
+            req = Request(url, headers=hdrs)
         try:
             with urlopen(req, timeout=timeout) as response:
                 status = int(getattr(response, "status", 200) or 200)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from typing import Any, Callable, Dict, List, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from xml.sax.saxutils import escape
 
 import pytest
@@ -119,6 +119,44 @@ def qs(url: str) -> Dict[str, str]:
     return {k: v[0] if len(v) == 1 else ",".join(v) for k, v in raw.items()}
 
 
+def form_params(data: Optional[bytes]) -> Dict[str, str]:
+    if not data:
+        return {}
+    raw = parse_qs(
+        data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data),
+        keep_blank_values=True,
+    )
+    return {k: v[0] if len(v) == 1 else ",".join(v) for k, v in raw.items()}
+
+
+def call_params(call: Dict[str, Any]) -> Dict[str, str]:
+    if call.get("method") == "POST":
+        return form_params(call.get("data"))
+    return qs(call.get("url") or "")
+
+
+def mesh_esummary_json(records: List[Dict[str, Any]]) -> bytes:
+    uids = [str(row["uid"]) for row in records]
+    result: Dict[str, Any] = {"uids": uids}
+    for row in records:
+        uid = str(row["uid"])
+        result[uid] = {
+            "uid": uid,
+            "ds_meshterms": list(row.get("terms") or []),
+            "ds_recordtype": row.get("record_type") or "",
+            "ds_meshui": row.get("ui") or "",
+        }
+    return json.dumps({"header": {"type": "esummary", "version": "0.3"}, "result": result}).encode()
+
+
+def long_pubmed_term(min_bytes: int = 1800) -> str:
+    piece = '"background sepsis"[Title/Abstract] OR '
+    term = piece * 40
+    while len(urlencode({"term": term}).encode("utf-8")) < min_bytes:
+        term += piece
+    return term.rstrip(" OR ")
+
+
 def path_of(url: str) -> str:
     return urlparse(url).path
 
@@ -140,14 +178,48 @@ class ScriptedTransport:
         self._handlers.append((pred, handler))
 
     def get(self, url: str, *, headers: Optional[Dict[str, str]] = None, timeout: int = 15):
-        self.calls.append({"url": url, "headers": dict(headers or {}), "timeout": timeout})
+        return self._dispatch("GET", url, data=None, headers=headers, timeout=timeout)
+
+    def post(
+        self,
+        url: str,
+        *,
+        data: Optional[bytes] = None,
+        headers: Optional[Dict[str, str]] = None,
+        timeout: int = 15,
+    ):
+        return self._dispatch("POST", url, data=data, headers=headers, timeout=timeout)
+
+    def _dispatch(
+        self,
+        method: str,
+        url: str,
+        *,
+        data: Optional[bytes],
+        headers: Optional[Dict[str, str]],
+        timeout: int,
+    ):
+        dispatch_url = url
+        if data:
+            payload = data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else str(data)
+            dispatch_url = url + ("&" if "?" in url else "?") + payload
+        self.calls.append(
+            {
+                "url": dispatch_url,
+                "request_url": url,
+                "method": method,
+                "data": data,
+                "headers": dict(headers or {}),
+                "timeout": timeout,
+            }
+        )
         for pred, handler in self._handlers:
-            if pred(url):
-                result = handler(url) if callable(handler) else handler
+            if pred(dispatch_url):
+                result = handler(dispatch_url) if callable(handler) else handler
                 if isinstance(result, BaseException):
                     raise result
                 return result
-        raise AssertionError(f"unhandled URL: {url}")
+        raise AssertionError(f"unhandled URL: {dispatch_url}")
 
 
 def is_esearch(url: str) -> bool:
@@ -1482,3 +1554,538 @@ def test_retries_and_mesh_count_against_max_requests(tmp_path, monkeypatch):
     assert used >= 4
     dumped = json.dumps(result["envelope"])
     assert "rf-test-ncbi-key" not in dumped
+
+
+# ---------------------------------------------------------------------------
+# Long E-utilities POST + MeSH descriptor selection
+# ---------------------------------------------------------------------------
+class _MemResponse:
+    def __init__(self, status: int = 200, body: bytes = b""):
+        self.status = status
+        self._body = body
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        return False
+
+
+def _install_urlopen(monkeypatch, on_request):
+    captured: List[Any] = []
+
+    def fake_urlopen(req, timeout=15):
+        captured.append(req)
+        return on_request(req, timeout)
+
+    monkeypatch.setattr(pubmed_search, "urlopen", fake_urlopen)
+    return captured
+
+
+def _lookup_mesh(term: str, ids: List[str], records: List[Dict[str, Any]]):
+    transport = ScriptedTransport()
+    transport.add(
+        lambda u: is_esearch(u) and db_of(u) == "mesh",
+        ok(esearch_xml(len(ids), ids)),
+    )
+    transport.add(
+        lambda u: is_esummary(u) and db_of(u) == "mesh",
+        ok(mesh_esummary_json(records)),
+    )
+    row = lit.lookup_mesh_descriptor(term, email="dev@example.com", transport=transport)
+    return row, transport
+
+
+MORTALITY_RECORDS = [
+    {
+        "uid": "81000401",
+        "ui": "Q000401",
+        "record_type": "qualifier",
+        "terms": ["mortality"],
+    },
+    {
+        "uid": "68009026",
+        "ui": "D009336",
+        "record_type": "descriptor",
+        "terms": ["Mortality", "Death Rate", "Death Rates"],
+    },
+]
+VASOCONSTRICTOR_RECORDS = [
+    {
+        "uid": "82014662",
+        "ui": "",
+        "record_type": "pharmacological action",
+        "terms": ["Vasoconstrictor Agents"],
+    },
+    {
+        "uid": "68014662",
+        "ui": "D014662",
+        "record_type": "descriptor",
+        "terms": ["Vasoconstrictor Agents", "Vasoconstrictors"],
+    },
+]
+
+
+def test_short_eutils_query_still_gets_via_urlopen(monkeypatch):
+    captured = _install_urlopen(
+        monkeypatch, lambda req, timeout: _MemResponse(200, esearch_xml(0, []))
+    )
+    transport = pubmed_search.UrlLibTransport()
+    params = {
+        "db": "pubmed",
+        "term": "sepsis",
+        "retmax": "0",
+        "retstart": "0",
+        "retmode": "xml",
+        "tool": "researchfellow",
+        "email": "dev@example.com",
+    }
+    resp, log = lit._safe_request(
+        transport,
+        f"{lit.EUTILS_BASE}/esearch.fcgi",
+        params,
+        source="pubmed",
+        timeout=15,
+    )
+    assert resp.status == 200
+    assert log["method"] == "GET"
+    assert log["status"] == 200
+    req = captured[0]
+    assert req.get_method() == "GET"
+    assert req.data is None
+    query = qs(req.full_url)
+    assert query["term"] == "sepsis"
+    assert query["retmax"] == "0"
+
+
+def test_long_eutils_query_posts_form_via_urlopen(monkeypatch):
+    term = long_pubmed_term()
+    captured = _install_urlopen(
+        monkeypatch, lambda req, timeout: _MemResponse(200, esearch_xml(2519, []))
+    )
+    monkeypatch.setenv("NCBI_API_KEY", API_KEY)
+    transport = pubmed_search.UrlLibTransport()
+    params = {
+        "db": "pubmed",
+        "term": term,
+        "retmax": "200",
+        "retstart": "400",
+        "mindate": "2020/01/01",
+        "maxdate": "2024/12/31",
+        "datetype": "pdat",
+        "retmode": "xml",
+        "usehistory": "y",
+        "tool": "researchfellow",
+        "email": "dev@example.com",
+    }
+    resp, log = lit._safe_request(
+        transport,
+        f"{lit.EUTILS_BASE}/esearch.fcgi",
+        params,
+        source="pubmed",
+        timeout=15,
+        add_ncbi_key=True,
+    )
+    assert resp.status == 200
+    assert log["method"] == "POST"
+    assert log["status"] == 200
+    assert API_KEY not in json.dumps(log)
+    assert log["params"]["api_key"] is True
+    req = captured[0]
+    assert req.get_method() == "POST"
+    assert API_KEY not in req.full_url
+    assert "api_key=" not in req.full_url
+    assert req.data
+    body = form_params(req.data)
+    assert body["term"] == term
+    assert body["mindate"] == "2020/01/01"
+    assert body["maxdate"] == "2024/12/31"
+    assert body["retstart"] == "400"
+    assert body["retmax"] == "200"
+    assert body["datetype"] == "pdat"
+    assert body["usehistory"] == "y"
+    assert body["api_key"] == API_KEY
+    ctype = req.get_header("Content-type") or req.get_header("Content-Type")
+    assert ctype == "application/x-www-form-urlencoded"
+
+
+def test_path_url_and_non_eutils_stay_get_even_if_long(monkeypatch):
+    term = long_pubmed_term()
+    captured = _install_urlopen(
+        monkeypatch, lambda req, timeout: _MemResponse(200, b'{"hitCount":0}')
+    )
+    transport = pubmed_search.UrlLibTransport()
+    path_url = "https://www.ebi.ac.uk/europepmc/webservices/rest/MED/11111111/references/1/100/json"
+    resp, log = lit._safe_request(
+        transport,
+        "https://www.ebi.ac.uk/europepmc/webservices/rest/MED/11111111/references",
+        {"page": "1", "q": term},
+        source="europepmc",
+        timeout=15,
+        path_url=path_url,
+    )
+    assert resp.status == 200
+    assert log["method"] == "GET"
+    req = captured[0]
+    assert req.get_method() == "GET"
+    assert req.data is None
+    assert req.full_url == path_url
+
+
+def test_phi_blocked_before_get_and_post(monkeypatch):
+    captured = _install_urlopen(
+        monkeypatch, lambda req, timeout: (_ for _ in ()).throw(AssertionError("HTTP must not fire"))
+    )
+    transport = pubmed_search.UrlLibTransport()
+    short = {"term": f"sepsis patient {RRN_DISPLAY}"}
+    long_term = long_pubmed_term() + f" {RRN_DISPLAY}"
+    with pytest.raises(pubmed_search.QueryRejectedError):
+        lit._safe_request(
+            transport, f"{lit.EUTILS_BASE}/esearch.fcgi", short, source="pubmed", timeout=15
+        )
+    with pytest.raises(pubmed_search.QueryRejectedError):
+        lit._safe_request(
+            transport,
+            f"{lit.EUTILS_BASE}/esearch.fcgi",
+            {"term": long_term},
+            source="pubmed",
+            timeout=15,
+        )
+    assert captured == []
+
+
+def test_post_429_retries_count_against_budget(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    term = long_pubmed_term()
+    captured = []
+    hits = {"n": 0}
+
+    def on_request(req, timeout):
+        captured.append(req)
+        hits["n"] += 1
+        if hits["n"] <= 2:
+            raise HTTPError(req.full_url, 429, "slow", hdrs=None, fp=BytesIO(b"slow"))
+        return _MemResponse(200, esearch_xml(1, []))
+
+    _install_urlopen(monkeypatch, on_request)
+    transport = pubmed_search.UrlLibTransport()
+    budget = {"n": 0}
+
+    def on_attempt() -> bool:
+        budget["n"] += 1
+        return True
+
+    resp, log = lit._safe_request(
+        transport,
+        f"{lit.EUTILS_BASE}/esearch.fcgi",
+        {"db": "pubmed", "term": term, "retmax": "0"},
+        source="pubmed",
+        timeout=15,
+        on_attempt=on_attempt,
+    )
+    assert resp.status == 200
+    assert log["method"] == "POST"
+    assert hits["n"] == 3
+    assert budget["n"] == 3
+    assert all(req.get_method() == "POST" for req in captured)
+    assert all("api_key=" not in req.full_url for req in captured)
+
+
+def test_post_max_requests_blocks_before_further_http(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    term = long_pubmed_term()
+    captured = []
+
+    def on_request(req, timeout):
+        captured.append(req)
+        raise HTTPError(req.full_url, 429, "slow", hdrs=None, fp=BytesIO(b"slow"))
+
+    _install_urlopen(monkeypatch, on_request)
+    transport = pubmed_search.UrlLibTransport()
+    budget = {"n": 0, "max": 1}
+
+    def on_attempt() -> bool:
+        if budget["n"] >= budget["max"]:
+            return False
+        budget["n"] += 1
+        return True
+
+    with pytest.raises(lit.ProviderError) as caught:
+        lit._safe_request(
+            transport,
+            f"{lit.EUTILS_BASE}/esearch.fcgi",
+            {"db": "pubmed", "term": term},
+            source="pubmed",
+            timeout=15,
+            on_attempt=on_attempt,
+        )
+    assert caught.value.kind == "max_requests"
+    assert len(captured) == 1
+    assert captured[0].get_method() == "POST"
+
+
+def test_legacy_get_only_transport_still_screens_and_counts():
+    class GetOnly:
+        def __init__(self) -> None:
+            self.calls: List[str] = []
+
+        def get(self, url: str, *, headers=None, timeout: int = 15):
+            self.calls.append(url)
+            raise AssertionError("PHI must not be sent")
+
+    transport = GetOnly()
+    with pytest.raises(pubmed_search.QueryRejectedError):
+        lit._safe_request(
+            transport,
+            f"{lit.EUTILS_BASE}/esearch.fcgi",
+            {"term": f"sepsis {RRN_DISPLAY}"},
+            source="pubmed",
+            timeout=15,
+        )
+    assert transport.calls == []
+
+    class GetOnlyOk:
+        def __init__(self) -> None:
+            self.calls: List[str] = []
+
+        def get(self, url: str, *, headers=None, timeout: int = 15):
+            self.calls.append(url)
+            return ok(esearch_xml(0, []))
+
+    live = GetOnlyOk()
+    budget = {"n": 0}
+
+    def on_attempt() -> bool:
+        budget["n"] += 1
+        return True
+
+    resp, log = lit._safe_request(
+        live,
+        f"{lit.EUTILS_BASE}/esearch.fcgi",
+        {"db": "pubmed", "term": "sepsis", "retstart": "20"},
+        source="pubmed",
+        timeout=15,
+        on_attempt=on_attempt,
+    )
+    assert resp.status == 200
+    assert log["method"] == "GET"
+    assert budget["n"] == 1
+    assert live.calls
+    assert "retstart=20" in live.calls[0]
+    assert "term=sepsis" in live.calls[0]
+
+
+def test_get_only_long_query_fails_before_network(monkeypatch):
+    monkeypatch.setenv("NCBI_API_KEY", API_KEY)
+
+    class GetOnly:
+        def __init__(self) -> None:
+            self.calls: List[Dict[str, Any]] = []
+
+        def get(self, url: str, *, headers=None, timeout: int = 15):
+            self.calls.append({"url": url, "headers": dict(headers or {})})
+            raise AssertionError("GET must not be invoked when POST is required")
+
+    transport = GetOnly()
+    budget = {"n": 0}
+
+    def on_attempt() -> bool:
+        budget["n"] += 1
+        return True
+
+    with pytest.raises(lit.ProviderError) as caught:
+        lit._safe_request(
+            transport,
+            f"{lit.EUTILS_BASE}/esearch.fcgi",
+            {"db": "pubmed", "term": long_pubmed_term(), "retstart": "20"},
+            source="pubmed",
+            timeout=15,
+            add_ncbi_key=True,
+            on_attempt=on_attempt,
+        )
+    assert caught.value.kind == "unsupported_transport"
+    assert caught.value.status is None
+    assert transport.calls == []
+    assert budget["n"] == 0
+    message = str(caught.value)
+    assert API_KEY not in message
+    assert "api_key" not in message.lower()
+
+
+def test_long_run_search_posts_and_keeps_pagination_params(tmp_path):
+    term = long_pubmed_term()
+    transport = ScriptedTransport()
+
+    def on_search(url: str):
+        params = qs(url)
+        assert params["term"] == term
+        assert params.get("mindate") == "2020/01/01"
+        retmax = int(params.get("retmax") or "0")
+        retstart = int(params.get("retstart") or "0")
+        if retmax == 0:
+            return ok(esearch_xml(3, [], translation=term))
+        ids = pubmed_ids_for(3, retstart, retmax)
+        return ok(esearch_xml(3, ids, retstart=retstart, translation=term))
+
+    transport.add(lambda u: is_esearch(u) and db_of(u) == "pubmed", on_search)
+    default_meta_handlers(transport)
+    result = lit.run_literature_search(
+        make_config(
+            tmp_path,
+            compiled_query=term,
+            page_size=2,
+            mindate="2020/01/01",
+            maxdate="2024/12/31",
+        ),
+        transport=transport,
+    )
+    assert result["exit_code"] == 0
+    esearch = [c for c in transport.calls if is_esearch(c["url"])]
+    assert esearch
+    assert all(c["method"] == "POST" for c in esearch)
+    bodies = [call_params(c) for c in esearch]
+    assert {p.get("retstart") for p in bodies} >= {"0", "2"}
+    assert all(p["term"] == term for p in bodies)
+    assert all(p.get("mindate") == "2020/01/01" for p in bodies)
+    assert all(c["request_url"].endswith("esearch.fcgi") for c in esearch)
+    assert all("api_key=" not in (c["request_url"] or "") for c in esearch)
+    dumped = json.dumps(result["envelope"])
+    assert API_KEY not in dumped
+    assert result["envelope"]["query"] == term
+    assert "method" in result["envelope"]["source_logs"]["pubmed"]
+    assert result["envelope"]["source_logs"]["pubmed"]["method"] in {"GET", "POST"}
+
+
+def test_mesh_prefers_descriptor_after_leading_qualifier():
+    row, transport = _lookup_mesh(
+        "Mortality",
+        ["81000401", "68009026"],
+        MORTALITY_RECORDS,
+    )
+    assert row["status"] == "resolved"
+    assert row["ui"] == "D009336"
+    assert row["heading"] == "Mortality"
+    assert row["ncbi_id"] == "68009026"
+    assert row["record_type"] == "descriptor"
+    assert row["ncbi_id"] != "81000401"
+    sum_calls = [c for c in transport.calls if is_esummary(c["url"])]
+    assert len(sum_calls) == 1
+    sent_ids = qs(sum_calls[0]["url"]).get("id") or ""
+    assert "81000401" in sent_ids
+    assert "68009026" in sent_ids
+    assert [c["id"] for c in row["candidates"]] == ["81000401", "68009026"]
+    query, unresolved = lit.compile_pubmed_query_with_qa(
+        {
+            "version": 1,
+            "query_version": "v1",
+            "concepts": [{"name": "outcome", "mesh": ["Mortality"], "synonyms": []}],
+            "raw_query": None,
+        },
+        [row],
+    )
+    assert '"Mortality"[MeSH Terms]' in query
+    assert unresolved == []
+
+
+def test_mesh_prefers_descriptor_after_leading_pharmacological_action():
+    row, transport = _lookup_mesh(
+        "Vasoconstrictor Agents",
+        ["82014662", "68014662"],
+        VASOCONSTRICTOR_RECORDS,
+    )
+    assert row["status"] == "resolved"
+    assert row["ui"] == "D014662"
+    assert row["heading"] == "Vasoconstrictor Agents"
+    assert row["ncbi_id"] == "68014662"
+    assert row["record_type"] == "descriptor"
+    assert [c["record_type"] for c in row["candidates"]] == [
+        "pharmacological action",
+        "descriptor",
+    ]
+    assert len([c for c in transport.calls if is_esummary(c["url"])]) == 1
+
+
+def test_mesh_synonym_maps_to_descriptor_despite_leading_qualifier():
+    row, _transport = _lookup_mesh(
+        "Death Rate",
+        ["81000401", "68009026"],
+        MORTALITY_RECORDS,
+    )
+    assert row["status"] == "resolved"
+    assert row["ui"] == "D009336"
+    assert row["heading"] == "Mortality"
+    assert row["matched_term"] == "Death Rate"
+
+
+def test_mesh_only_qualifier_or_supplementary_stays_unresolved():
+    qualifier_only, _ = _lookup_mesh("Mortality", ["81000401"], [MORTALITY_RECORDS[0]])
+    assert qualifier_only["status"] == "unresolved"
+    assert qualifier_only["ui"] is None
+    assert qualifier_only["heading"] is None
+    assert qualifier_only["ncbi_id"] == "81000401"
+    assert qualifier_only["record_type"] == "qualifier"
+
+    supplementary, _ = _lookup_mesh(
+        "UnknownSCR",
+        ["67999999"],
+        [
+            {
+                "uid": "67999999",
+                "ui": "C123456",
+                "record_type": "supplementary concept",
+                "terms": ["UnknownSCR"],
+            }
+        ],
+    )
+    assert supplementary["status"] == "unresolved"
+    assert supplementary["ui"] is None
+    assert supplementary["record_type"] == "supplementary concept"
+
+    mismatched_descriptor, _ = _lookup_mesh(
+        "Mortality",
+        ["81000401", "68001234"],
+        [
+            MORTALITY_RECORDS[0],
+            {
+                "uid": "68001234",
+                "ui": "D001234",
+                "record_type": "descriptor",
+                "terms": ["Longevity"],
+            },
+        ],
+    )
+    assert mismatched_descriptor["status"] == "unresolved"
+    assert mismatched_descriptor["ui"] is None
+
+
+def test_mesh_ambiguous_descriptors_are_not_fabricated():
+    row, _transport = _lookup_mesh(
+        "Mortality",
+        ["68009026", "68001200"],
+        [
+            {
+                "uid": "68009026",
+                "ui": "D009336",
+                "record_type": "descriptor",
+                "terms": ["Mortality", "Death Rate"],
+            },
+            {
+                "uid": "68001200",
+                "ui": "D001200",
+                "record_type": "descriptor",
+                "terms": ["Mortality"],
+            },
+        ],
+    )
+    assert row["status"] == "unresolved"
+    assert row["ui"] is None
+    assert row["heading"] is None
+    assert row["ncbi_id"] is None
+    assert {c["ui"] for c in row["candidates"]} == {"D009336", "D001200"}

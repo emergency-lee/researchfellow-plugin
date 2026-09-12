@@ -37,7 +37,10 @@ PROVENANCE_SCHEMA_VERSION = 2
 RUNTIME_ROOT_FILES: Tuple[Tuple[Path, Path], ...] = (
     (Path("requirements.txt"), Path("requirements.txt")),
     (Path("requirements-r.txt"), Path("requirements-r.txt")),
+    (Path("requirements-r-firth.txt"), Path("requirements-r-firth.txt")),
+    (Path("requirements-r-mi.txt"), Path("requirements-r-mi.txt")),
     (PLUGIN_JSON_SRC, Path("plugin.json")),
+    (Path("scripts") / "evaluate_search.py", Path("scripts") / "evaluate_search.py"),
 )
 
 CLAUDE_ROOT = "${CLAUDE_PLUGIN_ROOT}/skills/researchfellow"

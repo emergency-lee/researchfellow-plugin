@@ -78,6 +78,7 @@ EXECUTION_OPTION_NAMES = UNSAFE_ALWAYS | PYTHON_FORBIDDEN_EXEC
 
 PYTHON_METHODS = frozenset({
     "logistic", "cox_ph", "poisson_robust", "linear", "aggregate",
+    "gee_logistic",
 })
 PYTHON_CONFOUNDING = frozenset({"none", "multivariable"})
 PYTHON_MISSING = frozenset({"error", "complete_case"})
@@ -94,10 +95,14 @@ PYTHON_SUPPORTED_COMBOS = frozenset({
     ("linear", "none"),
     ("linear", "multivariable"),
     ("aggregate", "none"),
+    ("gee_logistic", "none"),
+    ("gee_logistic", "multivariable"),
 })
 
 _DEFAULT_MEASURE = {
     "logistic": "OR",
+    "firth_logistic": "OR",
+    "gee_logistic": "OR",
     "cox_ph": "HR",
     "poisson_robust": "RR",
     "linear": "MD",
@@ -110,7 +115,10 @@ _METHOD_FIT_KEY = {
     "cox_ph": "cox",
     "poisson_robust": "poisson_robust",
     "linear": "linear",
+    "gee_logistic": "gee_logistic",
 }
+
+GEE_ESTIMAND_KEYS = ALLOWED_ESTIMAND_KEYS | frozenset({"target"})
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +145,14 @@ def _import_r_backend():
     try:
         import r_backend  # type: ignore
         return r_backend
+    except ImportError:
+        return None
+
+
+def _import_gee_backend():
+    try:
+        import gee_backend  # type: ignore
+        return gee_backend
     except ImportError:
         return None
 
@@ -318,6 +334,10 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
     if "formula" in estimand:
         raise AnalysisContractError("arbitrary formula evaluation is not allowed")
 
+    method = plan.get("primary_method")
+    if method is not None and not isinstance(method, str):
+        raise AnalysisContractError("primary_method is invalid")
+
     if engine == "r":
         top_keys, est_keys, unc_keys, wgt_keys = _b_keysets()
         _reject_unknown_keys(plan, top_keys, "plan")
@@ -341,15 +361,13 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
                 raise AnalysisContractError("unsupported execution option")
     else:
         _reject_unknown_keys(plan, ALLOWED_PLAN_KEYS, "plan")
-        _reject_unknown_keys(estimand, ALLOWED_ESTIMAND_KEYS, "estimand")
+        python_estimand_keys = GEE_ESTIMAND_KEYS if method == "gee_logistic" else ALLOWED_ESTIMAND_KEYS
+        _reject_unknown_keys(estimand, python_estimand_keys, "estimand")
         for key in PYTHON_FORBIDDEN_EXEC:
             if key in plan and plan.get(key) not in (None, {}, []):
                 raise AnalysisContractError("unsupported execution option")
         uncertainty, weighting = {}, {}
 
-    method = plan.get("primary_method")
-    if method is not None and not isinstance(method, str):
-        raise AnalysisContractError("primary_method is invalid")
     strategy = plan.get("confounding_strategy")
     if strategy is not None and not isinstance(strategy, str):
         raise AnalysisContractError("confounding_strategy is invalid")
@@ -377,7 +395,7 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
 
     cluster_var = plan.get("cluster_var")
     if cluster_var not in (None, "", False):
-        if purpose == "execute" and (engine or "python") == "python":
+        if purpose == "execute" and (engine or "python") == "python" and method != "gee_logistic":
             raise AnalysisContractError("clustered analyses are unsupported in the Python engine")
 
     spec = {
@@ -438,11 +456,13 @@ def _validate_executable(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
         backend = _import_r_backend()
         if backend is not None and hasattr(backend, "validate_plan"):
             try:
-                backend.validate_plan(dict(plan))
+                cfg = backend.validate_plan(dict(plan))
             except AnalysisContractError:
                 raise
             except Exception:
                 raise AnalysisContractError("unsupported R analysis combination") from None
+            else:
+                _apply_r_validated_estimand(spec, cfg)
         spec["engine"] = "r"
         return
     if engine not in (None, "python"):
@@ -457,6 +477,52 @@ def _validate_executable(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
     if (method, strategy) not in PYTHON_SUPPORTED_COMBOS:
         raise AnalysisContractError("unsupported analysis combination")
     spec["engine"] = "python"
+    if method == "gee_logistic":
+        _validate_gee_executable(spec, plan)
+
+
+def _apply_r_validated_estimand(spec: Dict[str, Any], cfg: Any) -> None:
+    """Copy executed target/measure from B's validate_plan return shape.
+
+    r_backend returns a flat config with top-level target and measure. Do not
+    assume every R route is conditional.
+    """
+    if not isinstance(cfg, Mapping):
+        return
+    target = cfg.get("target") if "target" in cfg else None
+    measure = cfg.get("measure") if "measure" in cfg else None
+    if target not in (None, ""):
+        spec["estimand"]["target"] = target
+    if measure not in (None, ""):
+        spec["estimand"]["measure"] = measure
+
+
+def _validate_gee_executable(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
+    cluster_var = spec.get("cluster_var")
+    if not isinstance(cluster_var, str) or not cluster_var.strip():
+        raise AnalysisContractError("gee_logistic requires cluster_var")
+    spec["cluster_var"] = cluster_var.strip()
+    measure = spec["estimand"].get("measure") or _DEFAULT_MEASURE["gee_logistic"]
+    if not isinstance(measure, str) or measure.strip().upper() != "OR":
+        raise AnalysisContractError("gee_logistic reports a population-averaged OR")
+    spec["estimand"]["measure"] = "OR"
+    target = spec["estimand"].get("target")
+    if target not in (None, "", "population_averaged"):
+        raise AnalysisContractError("gee_logistic only supports estimand.target=population_averaged")
+    spec["estimand"]["target"] = "population_averaged"
+    raw_estimand = plan.get("estimand") or {}
+    if isinstance(raw_estimand, Mapping):
+        if raw_estimand.get("time_var") not in (None, ""):
+            raise AnalysisContractError("gee_logistic does not support a time horizon")
+        if raw_estimand.get("strata_var") not in (None, ""):
+            raise AnalysisContractError("gee_logistic does not support strata")
+    id_var = spec.get("id_var")
+    if id_var in (None, "", False):
+        spec["id_var"] = None
+    elif not isinstance(id_var, str) or not id_var.strip():
+        raise AnalysisContractError("id_var is invalid")
+    else:
+        spec["id_var"] = id_var.strip()
 
 
 def default_legacy_spec(*, individual: bool) -> Dict[str, Any]:
@@ -543,6 +609,71 @@ def _import_is_missing():
         return _is_missing_token
 
 
+def _cluster_identity(value: Any) -> Any:
+    """Hashable cluster key. Non-numeric labels are not numeric-coerced."""
+    is_missing = _import_is_missing()
+    try:
+        missing = bool(is_missing(value))
+    except Exception:
+        missing = _is_missing_token(value)
+    if missing:
+        return None
+    if isinstance(value, str):
+        return ("str", value)
+    if isinstance(value, (bytes, bytearray)):
+        return ("bytes", bytes(value))
+    if isinstance(value, bool):
+        return ("bool", bool(value))
+    if isinstance(value, int) and not isinstance(value, bool):
+        return ("int", int(value))
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        if value.is_integer() and abs(value) <= 2 ** 53:
+            return ("int", int(value))
+        return ("float", value)
+    item = getattr(value, "item", None)
+    if callable(item):
+        try:
+            inner = item()
+        except Exception:
+            inner = None
+        if inner is not None and inner is not value and not hasattr(inner, "shape"):
+            return _cluster_identity(inner)
+    try:
+        hash(value)
+    except TypeError:
+        raise AnalysisContractError("invalid cluster identifiers") from None
+    return ("obj", type(value).__name__, value)
+
+
+def cluster_identities(values: Iterable[Any]) -> List[Any]:
+    """Map cluster labels to equality-preserving keys. Missing IDs fail."""
+    return _identifier_keys(values, missing_message="missing cluster identifiers")
+
+
+def _identifier_keys(values: Iterable[Any], *, missing_message: str) -> List[Any]:
+    keys: List[Any] = []
+    for value in values:
+        key = _cluster_identity(value)
+        if key is None:
+            raise AnalysisContractError(missing_message)
+        keys.append(key)
+    return keys
+
+
+def _cluster_codes(keys: Sequence[Any]) -> List[int]:
+    mapping: Dict[Any, int] = {}
+    codes: List[int] = []
+    for key in keys:
+        code = mapping.get(key)
+        if code is None:
+            code = len(mapping)
+            mapping[key] = code
+        codes.append(code)
+    return codes
+
+
 def check_iid_identifiers(df: Any, spec: Dict[str, Any]) -> None:
     """iid Python fits: explicit id_var must be unique and non-missing.
 
@@ -579,6 +710,32 @@ def check_iid_identifiers(df: Any, spec: Dict[str, Any]) -> None:
     if any(n > 1 for n in counts.values()):
         raise AnalysisContractError("unsupported dependence")
     spec["independence"] = "unique_id_var"
+
+
+def _check_gee_id_var(df: Any, spec: Mapping[str, Any], analysis_cols: Sequence[str]) -> None:
+    """Honor a declared GEE id_var without nested repeated-person modeling."""
+    id_var = spec.get("id_var")
+    if not id_var:
+        return
+    columns = getattr(df, "columns", [])
+    if id_var not in columns:
+        raise AnalysisContractError("id_var is missing from the extract")
+    if id_var in analysis_cols:
+        raise AnalysisContractError("id_var cannot be an analysis column")
+    keys = _identifier_keys(df[id_var].tolist(), missing_message="invalid IDs")
+    if id_var != spec.get("cluster_var") and len(keys) != len(set(keys)):
+        raise AnalysisContractError("unsupported dependence")
+
+
+def _analytic_id_count(df: Any, spec: Mapping[str, Any]) -> Optional[int]:
+    id_var = spec.get("id_var")
+    if not id_var:
+        return None
+    columns = getattr(df, "columns", [])
+    if id_var not in columns:
+        raise AnalysisContractError("id_var is missing from the extract")
+    keys = _identifier_keys(df[id_var].tolist(), missing_message="invalid IDs")
+    return len(set(keys))
 
 
 def counts_from_individual(df: Any, exposure_col: str = "exposed", outcome_col: str = "event") -> Dict[str, int]:
@@ -828,6 +985,53 @@ def fit_linear(df: Any, outcome: str, exposure: str, covariates: Sequence[str]) 
     }
 
 
+def fit_gee_logistic(
+    df: Any,
+    outcome: str,
+    exposure: str,
+    covariates: Sequence[str],
+    cluster_codes: Sequence[int],
+) -> Dict[str, Any]:
+    backend = _import_gee_backend()
+    if backend is None or not hasattr(backend, "fit_exchangeable_logit_gee"):
+        raise AnalysisContractError("gee_backend is not installed")
+    y = _numeric_column(df[outcome], outcome).astype(float)
+    uniq_y = set(y.dropna().unique())
+    if uniq_y - {0.0, 1.0}:
+        raise AnalysisContractError("logistic outcome must be binary")
+    if not ({0.0, 1.0} <= uniq_y):
+        raise AnalysisContractError("outcome has no variation")
+    x = _design_matrix(df, exposure, covariates)
+    exp_col = _numeric_column(df[exposure], exposure)
+    uniq_x = set(exp_col.dropna().unique())
+    if not ({0.0, 1.0} <= {float(v) for v in uniq_x}):
+        raise AnalysisContractError("empty exposure arm")
+    names = list(getattr(x, "columns", []))
+    if exposure not in names:
+        raise AnalysisContractError("exposure coefficient is missing")
+    exposure_index = names.index(exposure)
+    try:
+        fit = backend.fit_exchangeable_logit_gee(
+            y.to_numpy() if hasattr(y, "to_numpy") else y,
+            x.to_numpy() if hasattr(x, "to_numpy") else x,
+            list(cluster_codes),
+            exposure_index=exposure_index,
+        )
+    except Exception as exc:
+        gee_err = getattr(backend, "GEEFitError", None)
+        if gee_err is not None and isinstance(exc, gee_err):
+            raise AnalysisContractError(str(exc) or "GEE fit failed") from None
+        if isinstance(exc, AnalysisContractError):
+            raise
+        raise AnalysisContractError("GEE fit failed") from None
+    if not isinstance(fit, dict) or fit.get("status") != "ok":
+        raise AnalysisContractError("GEE fit failed")
+    fit = dict(fit)
+    fit["adjusted_for"] = list(covariates)
+    fit.pop("params", None)
+    return fit
+
+
 def fit_cox_explicit(
     df: Any,
     time_col: str,
@@ -913,6 +1117,7 @@ def _code_sha256(engine: str = "python") -> str:
         os.path.join(here, "analysis_runner.py"),
         os.path.join(here, "binary_values.py"),
         os.path.join(here, "cohort_profile.py"),
+        os.path.join(here, "gee_backend.py"),
     ]
     if engine == "r":
         backend = _import_r_backend()
@@ -1033,6 +1238,10 @@ def build_envelope(
         "provenance": provenance,
         "result_cells": make_result_cells(fit, sizes_for_cells, measure),
     }
+    if spec.get("cluster_var"):
+        result["analysis_spec"]["cluster_var"] = spec["cluster_var"]
+    if spec.get("id_var"):
+        result["analysis_spec"]["id_var"] = spec["id_var"]
     if watermark:
         result["watermark"] = watermark
     return attach_results_sha256(jsonable(result))
@@ -1062,7 +1271,7 @@ def _prepare_individual_frame(df: Any, spec: Mapping[str, Any]) -> Tuple[Any, Li
     covariates = list(spec.get("covariates") or [])
     df = df.copy()
     binary_cols = [exposure]
-    if method in ("logistic", "cox_ph"):
+    if method in ("logistic", "cox_ph", "gee_logistic"):
         binary_cols.append(outcome)
     for column in binary_cols:
         if column not in df.columns:
@@ -1092,7 +1301,11 @@ def execute_python(
 ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, int]]:
     method = spec["primary_method"]
     covariates = list(spec.get("covariates") or [])
-    if individual_df is not None:
+    if method == "gee_logistic":
+        if individual_df is None:
+            raise AnalysisContractError("gee_logistic requires individual-level records")
+        spec["independence"] = "clustered_exchangeable_gee"
+    elif individual_df is not None:
         check_iid_identifiers(individual_df, spec)
     elif spec.get("id_var"):
         raise AnalysisContractError("id_var requires individual-level records")
@@ -1136,7 +1349,24 @@ def execute_python(
         return fit, clean, sizes
 
     df, analysis_cols = _prepare_individual_frame(individual_df, spec)
+    if method == "gee_logistic":
+        cluster_var = spec.get("cluster_var")
+        columns = getattr(df, "columns", [])
+        if cluster_var not in columns:
+            raise AnalysisContractError("cluster_var is missing from the extract")
+        if cluster_var in analysis_cols:
+            raise AnalysisContractError("cluster_var cannot be an analysis column")
+        identities = cluster_identities(df[cluster_var].tolist())
+        df = df.copy()
+        df["__rf_gee_cluster__"] = identities
+        _check_gee_id_var(df, spec, analysis_cols)
     df, sizes = apply_missing_policy(df, analysis_cols, spec["missing_data"])
+    cluster_codes: Optional[List[int]] = None
+    gee_n_ids: Optional[int] = None
+    if method == "gee_logistic":
+        cluster_codes = _cluster_codes(df["__rf_gee_cluster__"].tolist())
+        df = df.drop(columns=["__rf_gee_cluster__"])
+        gee_n_ids = _analytic_id_count(df, spec)
     exposure = spec["estimand"]["exposure_var"]
     outcome = spec["estimand"]["outcome_var"]
     if method == "linear":
@@ -1162,6 +1392,14 @@ def execute_python(
                 pass
     if method == "logistic":
         fit = fit_logistic(df, outcome, exposure, covariates)
+    elif method == "gee_logistic":
+        fit = fit_gee_logistic(df, outcome, exposure, covariates, cluster_codes or [])
+        if spec.get("id_var"):
+            diag = dict(fit.get("diagnostics") or {})
+            diag["id_var"] = spec["id_var"]
+            if gee_n_ids is not None:
+                diag["n_ids"] = gee_n_ids
+            fit["diagnostics"] = diag
     elif method == "poisson_robust":
         fit = fit_poisson_robust(df, outcome, exposure, covariates)
     elif method == "linear":
@@ -1174,6 +1412,8 @@ def execute_python(
     if requested != fit["effect_measure"] and not (method == "logistic" and requested == "OR"):
         if method == "logistic" and requested in {"RR", "RD"}:
             raise AnalysisContractError("logistic Python path reports a conditional OR, not RR/RD")
+        if method == "gee_logistic" and requested in {"RR", "RD"}:
+            raise AnalysisContractError("gee_logistic reports a population-averaged OR, not RR/RD")
         if requested != fit["effect_measure"]:
             raise AnalysisContractError("estimand measure does not match the fitted model")
     return fit, dict(counts), sizes

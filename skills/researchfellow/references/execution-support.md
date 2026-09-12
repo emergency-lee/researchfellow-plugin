@@ -1,7 +1,7 @@
 # Executable support and promotion criteria
 
-Knowledge breadth is not executable breadth. Plugin 0.5.0 adds plan-driven execution,
-local R fitting, result-cell bindings and dependency tracking; MCP 0.4.0 supplies
+Knowledge breadth is not executable breadth. Plugin 0.7.0 extends plan-driven execution
+with the exact Firth, GEE and MICE combinations below; MCP 0.4.0 supplies
 aggregate-informed recommendations. Read this map once per relevant implementation
 version. Reassess changed paths or contrary evidence, not the entire research workflow.
 
@@ -15,7 +15,10 @@ confidence-interval coverage or journal acceptance.
 |---|---|---|
 | Aggregate 2×2 | Crude OR/RR and log-scale intervals | No adjustment or p-value; no RD/HR substitution. Sparse/zero-cell limitations are explicit. Individual independence and sampling remain to be justified. |
 | Python individual data | Explicit logistic OR, linear mean contrast, robust Poisson RR, ordinary Cox HR | Exact declared covariates only; no implicit extra columns. Supported numeric coding/functional forms and variance are restricted by the plan validator. Repeated IDs are not an iid sample. Cox is not an absolute-risk estimator; PH/censoring suitability still needs assessment. |
-| R binary logistic | Conditional OR; model-based Wald or HC0 sandwich | No ATE interpretation of a conditional OR. Finite converged fit required; no automatic Firth correction. |
+| R binary logistic | Conditional OR; model-based Wald or HC0 sandwich | No ATE interpretation of a conditional OR. Finite converged fit required; ordinary glm does not apply Firth. |
+| R Firth logistic | Exact `primary_method=firth_logistic`, `engine=r`, `none` or `multivariable`, `error` or `complete_case`, binary exposure/outcome, numeric covariates, conditional OR, profile-likelihood interval | Optional `logistf` (see `requirements-r-firth.txt`). Default uncertainty is `firth_profile_likelihood` only for this method. No gcomp/weights/ATE/cluster/strata/MI/time/competing/sensitivity/free formula. Wald, sandwich, bootstrap, and other variance controls are rejected, not ignored. Interval is `exp` of profile coefficient bounds, not Wald. Finite CI is not proof of fit/profile convergence. Separated but identifiable data may succeed; ordinary logistic still fails separation. |
+| Python GEE logistic | Exact `primary_method=gee_logistic`, `engine=python`, `none` or `multivariable`, binary exposure/outcome, numeric covariates, mandatory `cluster_var`, `error` or `complete_case`; population-averaged logit OR | Exchangeable working correlation and empirical cluster sandwich; asymptotic cluster Wald CI. No iid fallback, weights, MI, arbitrary formula, standardized RR/RD or causal ATE claim. Missing cluster IDs, fewer than two clusters, singular/nonconverged or invalid covariance fits fail. CSV cluster labels preserve leading zeros. Always assess independent clusters; the <30 warning does not certify calibration at 30. |
+| R MICE logistic | Exact `primary_method=logistic`, `engine=r`, `multivariable`, `missing_data=mice`; fully observed binary exposure/outcome and incomplete numeric covariates; conditional OR | Optional `mice`; PMM only, default m=20/maxit=10/seed=20260912. Execution bounds m2–100/maxit1–100 do not establish statistical adequacy. Pool log coefficients with Rubin variance and Barnard–Rubin degrees of freedom, then exponentiate the t interval. Failed imputations/fits or altered predictor specifications fail the run. No Firth+MI, cluster pooling, weights, categorical covariates or missing exposure/outcome. Algorithmic completion does not prove MAR or imputation-chain convergence. |
 | R standardization | Logistic g-computation, RD/RR over the analytic cohort (ATE target) | Predicts both exposure strategies; model specification, identification and full-horizon outcome observability remain study requirements. |
 | R weighting | IPTW Hájek RD/RR for ATE; overlap-weighted RD/RR for overlap population | No automatic matching/truncation. Positivity, armwise ESS and actual balance must be reviewed; overlap is not the original-population ATE. |
 | R doubly robust | AIPW RD/RR for ATE, with augmentation | Not TMLE. Double robustness is conditional on identification and at least one correct nuisance model, not a guarantee of finite-sample performance. |
@@ -29,8 +32,9 @@ confidence-interval coverage or journal acceptance.
 
 ### Explicitly outside this executable release
 
-MICE/multiple-imputation pooling; matching; Firth/exact regression; conditional logistic;
-GEE/mixed models and few-cluster inference; time-varying Cox/MSM; competing-risk
+MICE/pooling outside the exact ordinary-logistic numeric-covariate PMM row above; matching;
+exact logistic regression; Firth outside the four `firth_logistic` matrix rows above; conditional logistic;
+GEE outside the exchangeable binomial/logit row above, mixed models and calibrated few-cluster inference; time-varying Cox/MSM; competing-risk
 Fine–Gray/cause-specific/CIF or RMST combinations; TMLE; longitudinal g-methods;
 instrumental variables, regression discontinuity, difference-in-differences/interrupted
 time series; mediation; Bayesian/hierarchical/joint/multistate models; prediction
@@ -54,6 +58,18 @@ can create that environment via `scripts/setup_runtime.py --python <interpreter>
 `--r-library ~/.researchfellow/r-library` installs listed R packages into a user-local
 library. Pass `R_LIBS_USER` explicitly for R runs. Never install into global Python,
 modify R startup files, or infer telemetry consent from installing dependencies.
+`logistf` is optional and is not part of that core R list. For the exact
+`firth_logistic` rows only:
+
+```
+Rscript -e 'lib <- path.expand("~/.researchfellow/r-library"); dir.create(lib, recursive=TRUE, showWarnings=FALSE); install.packages("logistf", lib=lib, repos="https://cloud.r-project.org")'
+```
+
+`logistf` 1.26.1 imports mice, mgcv, formula.tools and Matrix (GPL). MICE execution
+requires the explicit plan combination above; dependency installation alone never
+selects imputation. `requirements-r-mi.txt` lists the optional `mice` package
+(reviewed with 3.19.0). Install it into the same scoped R library if needed.
+Candidate script emission is not execution.
 
 Run `env_check.py` using the selected interpreter. Dependency readiness is not gate
 approval or validation of every method. Preserve package versions in each run.

@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-09-12T00:00:00Z",
+  "source_refs": [
+    {
+      "id": "synthetic-source-1",
+      "label": "SYNTHETIC contract fixture — not a clinical held-out reference set",
+      "kind": "synthetic"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "synthetic-case-a",
+      "question": "SYNTHETIC: does a fictional intervention change a fictional outcome?",
+      "date_scope": {
+        "mindate": "2020-01-01",
+        "maxdate": "2024-12-31"
+      },
+      "reference_items": [
+        {
+          "id": "synthetic-paper-a1",
+          "pmid": "89100001",
+          "doi": "10.1000/synthetic.a1",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible paper recovered by primary unique_ids",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-a2",
+          "pmid": "89100002",
+          "doi": "10.1000/synthetic.a2",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible paper recovered only as a citation edge target",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-a3",
+          "pmid": "89100003",
+          "doi": "10.1000/synthetic.a3",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible paper not recovered by primary or citation targets",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-a4",
+          "pmid": "89100004",
+          "doi": "10.1000/synthetic.a4",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible seed paper; seed is not new citation recall",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-a5",
+          "pmid": null,
+          "doi": "https://doi.org/10.1000/SYNTHETIC.A5",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC DOI-only eligible paper matched via reviewed crosswalk",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-a6",
+          "pmid": "89100006",
+          "doi": "10.1000/synthetic.a6",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC unresolved relevance; not in eligible-known denominator",
+          "eligibility": "unknown",
+          "review_status": "unresolved"
+        },
+        {
+          "id": "synthetic-paper-a7",
+          "pmid": "89100007",
+          "doi": "10.1000/synthetic.a7",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC reviewed out-of-scope paper",
+          "eligibility": "out_of_scope",
+          "review_status": "reviewed"
+        }
+      ]
+    },
+    {
+      "case_id": "synthetic-case-b",
+      "question": "SYNTHETIC: a second question with no citation run and no index probe",
+      "date_scope": {
+        "mindate": "2018-01-01",
+        "maxdate": "2023-12-31"
+      },
+      "reference_items": [
+        {
+          "id": "synthetic-paper-b1",
+          "pmid": "89100011",
+          "doi": "10.1000/synthetic.b1",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible paper recovered by primary search",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        },
+        {
+          "id": "synthetic-paper-b2",
+          "pmid": "89100012",
+          "doi": "10.1000/synthetic.b2",
+          "source_ref": "synthetic-source-1",
+          "inclusion_reason": "SYNTHETIC eligible paper missing from primary; no citation run",
+          "eligibility": "eligible",
+          "review_status": "reviewed"
+        }
+      ]
+    }
+  ]
+}

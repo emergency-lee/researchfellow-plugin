@@ -530,6 +530,7 @@ def test_unique_id_var_records_verified_independence(tmp_path):
         effects_fn=ar.compute_effects, aggregate_fn=ar.effect_from_counts,
     )
     assert result["provenance"]["independence"] == "unique_id_var"
+    assert result["analysis_spec"]["id_var"] == "pid"
     assert result["provenance"]["plan_sha256"] == ac.sha256_file(str(plan_path))
     assert os.path.isabs(result["provenance"]["plan_path"])
 
@@ -665,6 +666,110 @@ def test_python_engine_rejects_seed_and_bootstrap_options():
         ac.validate_plan(_plan(seed=1), purpose="execute")
     with pytest.raises(ac.AnalysisContractError, match="unsupported|not executable"):
         ac.validate_plan(_plan(uncertainty={"seed": 1, "reps": 200}), purpose="execute")
+
+
+def test_python_non_gee_methods_still_reject_cluster_var():
+    with pytest.raises(ac.AnalysisContractError, match="clustered"):
+        ac.validate_plan(_plan(method="logistic", cluster_var="site"), purpose="execute")
+    with pytest.raises(ac.AnalysisContractError, match="clustered"):
+        ac.validate_plan(_plan(method="cox_ph", cluster_var="site", estimand={
+            "exposure_var": "exposed", "outcome_var": "event", "time_var": "time", "measure": "HR",
+        }), purpose="execute")
+    with pytest.raises(ac.AnalysisContractError, match="clustered"):
+        ac.validate_plan(_plan(method="poisson_robust", cluster_var="site", estimand={
+            "exposure_var": "exposed", "outcome_var": "event", "measure": "RR",
+        }), purpose="execute")
+    spec = ac.validate_plan(_plan(
+        method="gee_logistic",
+        cluster_var="site",
+        engine="python",
+        estimand={"exposure_var": "exposed", "outcome_var": "event", "measure": "OR"},
+    ), purpose="execute")
+    assert spec["primary_method"] == "gee_logistic"
+    assert spec["cluster_var"] == "site"
+
+
+def test_r_omitted_target_is_normalized_from_backend_return():
+    logit = ac.validate_plan(_plan(
+        engine="r",
+        covariates=["age"],
+        estimand={"exposure_var": "exposed", "outcome_var": "event", "measure": "OR"},
+    ), purpose="execute")
+    assert logit["estimand"]["target"] == "conditional"
+    assert logit["estimand"]["measure"] == "OR"
+
+    firth = ac.validate_plan({
+        "primary_method": "firth_logistic",
+        "engine": "r",
+        "confounding_strategy": "none",
+        "covariates": [],
+        "missing_data": "error",
+        "estimand": {"exposure_var": "exposed", "outcome_var": "event", "measure": "OR"},
+        "sensitivity": [],
+    }, purpose="execute")
+    assert firth["primary_method"] == "firth_logistic"
+    assert firth["estimand"]["target"] == "conditional"
+    assert firth["estimand"]["measure"] == "OR"
+
+    gcomp = ac.validate_plan(_plan(
+        engine="r",
+        strategy="gcomp",
+        covariates=["age"],
+        estimand={"exposure_var": "exposed", "outcome_var": "event", "measure": "RD"},
+        uncertainty={"method": "bootstrap_iid_refit_nuisance", "reps": 2000, "seed": 1},
+    ), purpose="execute")
+    assert gcomp["estimand"]["target"] == "ATE"
+    assert gcomp["estimand"]["measure"] == "RD"
+
+    overlap = ac.validate_plan(_plan(
+        engine="r",
+        strategy="overlap",
+        covariates=["age"],
+        estimand={"exposure_var": "exposed", "outcome_var": "event", "measure": "RR"},
+        uncertainty={"method": "bootstrap_iid_refit_nuisance", "reps": 2000, "seed": 1},
+    ), purpose="execute")
+    assert overlap["estimand"]["target"] == "overlap"
+    assert overlap["estimand"]["measure"] == "RR"
+
+
+def test_raw_plan_hash_stays_original_when_spec_normalizes_target(tmp_path, monkeypatch):
+    plan = _plan(
+        engine="r",
+        covariates=["age"],
+        estimand={"exposure_var": "exposed", "outcome_var": "event", "measure": "OR"},
+    )
+    assert "target" not in plan["estimand"]
+    spec = ac.validate_plan(plan, purpose="execute")
+    assert spec["estimand"]["target"] == "conditional"
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    raw_hash = ac.sha256_file(str(plan_path))
+    fake = types.ModuleType("r_backend")
+    fake.validate_plan = lambda payload: {
+        "target": "conditional",
+        "measure": "OR",
+        "primary_method": "logistic",
+        "exposure_var": "exposed",
+        "outcome_var": "event",
+    }
+    fake.run_r_analysis = lambda payload, data_path, output_dir: {
+        "status": "ok", "estimate": 0.9, "ci_lower": 0.5, "ci_upper": 1.6,
+        "effect_measure": "OR", "n": 200, "events": 40,
+        "diagnostics": {"n_original": 200, "n_analyzed": 200, "n_excluded_missing": 0},
+    }
+    monkeypatch.setitem(sys.modules, "r_backend", fake)
+    path = _write_csv(tmp_path / "d.csv", _simpson_rows())
+    result = ac.execute_analysis(
+        source="rehearsal", sap_version="v0.1", spec=spec, plan=plan,
+        individual_df=None, counts={"total": 200}, data_path=str(path),
+        plan_path=str(plan_path), output_dir=str(tmp_path),
+        effects_fn=ar.compute_effects, aggregate_fn=ar.effect_from_counts,
+    )
+    assert result["provenance"]["plan_sha256"] == raw_hash
+    assert result["analysis_spec"]["estimand"]["target"] == "conditional"
+    assert result["analysis_spec"]["estimand"]["measure"] == "OR"
+    stored = json.loads(plan_path.read_text(encoding="utf-8"))
+    assert "target" not in stored["estimand"]
 
 
 def test_r_engine_accepts_b_uncertainty_keys():

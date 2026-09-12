@@ -52,6 +52,7 @@ MISSING_ALIASES = {
     "complete_case": "complete_case",
     "complete-case": "complete_case",
     "completecases": "complete_case",
+    "mice": "mice",
 }
 
 VARIANCE_ALIASES = {
@@ -66,7 +67,25 @@ VARIANCE_ALIASES = {
     "bootstrap": "bootstrap_iid_refit_nuisance",
     "bootstrap_iid": "bootstrap_iid_refit_nuisance",
     "bootstrap_iid_refit_nuisance": "bootstrap_iid_refit_nuisance",
+    "firth_profile_likelihood": "firth_profile_likelihood",
+    "rubin_barnard_rubin": "rubin_barnard_rubin",
 }
+
+FIRTH_METHOD = "firth_logistic"
+FIRTH_VARIANCE = "firth_profile_likelihood"
+FIRTH_STRATEGIES = {"none", "multivariable"}
+MICE_MISSING = "mice"
+MICE_VARIANCE = "rubin_barnard_rubin"
+MICE_METHOD = "logistic"
+MICE_STRATEGY = "multivariable"
+DEFAULT_IMPUTATION_METHOD = "pmm"
+DEFAULT_IMPUTATION_M = 20
+DEFAULT_IMPUTATION_MAXIT = 10
+DEFAULT_IMPUTATION_SEED = 20260912
+IMPUTATION_M_MIN = 2
+IMPUTATION_M_MAX = 100
+IMPUTATION_MAXIT_MIN = 1
+IMPUTATION_MAXIT_MAX = 100
 
 UNSAFE_PLAN_KEYS = {
     "formula",
@@ -109,6 +128,7 @@ ALLOWED_TOP_KEYS = {
     "description",
     "author",
     "design_notes",
+    "imputation",
 }
 
 ALLOWED_ESTIMAND_KEYS = {
@@ -125,6 +145,7 @@ ALLOWED_ESTIMAND_KEYS = {
 
 ALLOWED_UNCERTAINTY_KEYS = {"method", "reps", "seed", "test_mode", "variance"}
 ALLOWED_WEIGHTING_KEYS = {"stabilized", "truncation", "estimand", "target"}
+ALLOWED_IMPUTATION_KEYS = {"method", "m", "maxit", "seed"}
 
 # Exact validated_core combinations. missingness error == refuse NA; complete_case drops NA with N reported.
 SUPPORTED_MATRIX: Tuple[Dict[str, str], ...] = (
@@ -150,6 +171,11 @@ SUPPORTED_MATRIX: Tuple[Dict[str, str], ...] = (
     {"primary_method": "logistic", "confounding_strategy": "doubly_robust", "missing_data": "error", "measure": "RR", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "doubly_robust", "missing_data": "complete_case", "measure": "RD", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "doubly_robust", "missing_data": "complete_case", "measure": "RR", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "firth_logistic", "confounding_strategy": "none", "missing_data": "error", "measure": "OR", "target": "conditional", "uncertainty": "firth_profile_likelihood"},
+    {"primary_method": "firth_logistic", "confounding_strategy": "none", "missing_data": "complete_case", "measure": "OR", "target": "conditional", "uncertainty": "firth_profile_likelihood"},
+    {"primary_method": "firth_logistic", "confounding_strategy": "multivariable", "missing_data": "error", "measure": "OR", "target": "conditional", "uncertainty": "firth_profile_likelihood"},
+    {"primary_method": "firth_logistic", "confounding_strategy": "multivariable", "missing_data": "complete_case", "measure": "OR", "target": "conditional", "uncertainty": "firth_profile_likelihood"},
+    {"primary_method": "logistic", "confounding_strategy": "multivariable", "missing_data": "mice", "measure": "OR", "target": "conditional", "uncertainty": "rubin_barnard_rubin"},
 )
 
 _MATRIX_KEYS = {
@@ -260,6 +286,40 @@ def _canonical_variance(raw: Any) -> Optional[str]:
     raise UnsupportedRAnalysis("unsupported_variance")
 
 
+def _parse_imputation_object(raw: Any) -> Optional[Dict[str, Any]]:
+    if raw in (None, {}, []):
+        return None
+    if not isinstance(raw, Mapping):
+        raise UnsupportedRAnalysis("invalid_imputation")
+    if _unknown_keys(raw, ALLOWED_IMPUTATION_KEYS):
+        raise UnsupportedRAnalysis("unknown_imputation_key")
+    return dict(raw)
+
+
+def _imputation_config(raw: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    src = raw or {}
+    method = src.get("method", DEFAULT_IMPUTATION_METHOD)
+    if method in (None, ""):
+        method = DEFAULT_IMPUTATION_METHOD
+    if not isinstance(method, str) or method.strip() != DEFAULT_IMPUTATION_METHOD:
+        raise UnsupportedRAnalysis("unsupported_imputation_method")
+    m = _as_int(src.get("m"), DEFAULT_IMPUTATION_M)
+    if m < IMPUTATION_M_MIN or m > IMPUTATION_M_MAX:
+        raise UnsupportedRAnalysis("invalid_m")
+    maxit = _as_int(src.get("maxit"), DEFAULT_IMPUTATION_MAXIT)
+    if maxit < IMPUTATION_MAXIT_MIN or maxit > IMPUTATION_MAXIT_MAX:
+        raise UnsupportedRAnalysis("invalid_maxit")
+    seed = _as_int(src.get("seed"), DEFAULT_IMPUTATION_SEED)
+    if seed < 0:
+        raise UnsupportedRAnalysis("invalid_seed")
+    return {
+        "method": DEFAULT_IMPUTATION_METHOD,
+        "m": m,
+        "maxit": maxit,
+        "seed": seed,
+    }
+
+
 def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
     """Return sanitized config for R, or raise UnsupportedRAnalysis(code)."""
     if not isinstance(plan, Mapping):
@@ -273,13 +333,16 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
         raise UnsupportedRAnalysis("unknown_plan_key")
 
     method = plan.get("primary_method", "logistic")
-    if method != "logistic":
+    if method not in {"logistic", FIRTH_METHOD}:
         raise UnsupportedRAnalysis("unsupported_primary_method")
 
     strategy = _canonical_strategy(plan.get("confounding_strategy"))
     if strategy in {"ps_match", "matching", "match", "nearest"}:
         raise UnsupportedRAnalysis("unsupported_matching")
-    if strategy not in {"none", "multivariable", "gcomp", "iptw", "overlap", "doubly_robust"}:
+    if method == FIRTH_METHOD:
+        if strategy not in FIRTH_STRATEGIES:
+            raise UnsupportedRAnalysis("unsupported_confounding_strategy")
+    elif strategy not in {"none", "multivariable", "gcomp", "iptw", "overlap", "doubly_robust"}:
         raise UnsupportedRAnalysis("unsupported_confounding_strategy")
 
     covariates = plan.get("covariates", [])
@@ -296,16 +359,22 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
         raise UnsupportedRAnalysis("unsupported_matching")
 
     raw_missing = plan.get("missing_data")
-    if isinstance(raw_missing, str) and raw_missing.strip().lower() in {
-        "mice",
-        "mi",
-        "multiple_imputation",
-        "multiple-imputation",
-    }:
+    raw_missing_l = raw_missing.strip().lower() if isinstance(raw_missing, str) else raw_missing
+    if raw_missing_l in {"mi", "multiple_imputation", "multiple-imputation"}:
         raise UnsupportedRAnalysis("unsupported_mice")
     missing_data = _canonical_missing(raw_missing)
-    if missing_data not in {"error", "complete_case"}:
+    if missing_data not in {"error", "complete_case", MICE_MISSING}:
         raise UnsupportedRAnalysis("unsupported_missing_data")
+
+    imputation_raw = _parse_imputation_object(plan.get("imputation"))
+    if missing_data == MICE_MISSING:
+        if method != MICE_METHOD or strategy != MICE_STRATEGY:
+            raise UnsupportedRAnalysis("unsupported_mice")
+        if not covariates:
+            raise UnsupportedRAnalysis("mice_requires_covariates")
+    elif imputation_raw is not None:
+        raise UnsupportedRAnalysis("imputation_requires_mice")
+    imputation_cfg = _imputation_config(imputation_raw) if missing_data == MICE_MISSING else None
 
     sensitivity = plan.get("sensitivity", [])
     if sensitivity is None:
@@ -429,8 +498,36 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
     test_mode = _as_bool(plan.get("test_mode"), False) or _as_bool(uncertainty.get("test_mode"), False)
     var_from_plan = _canonical_variance(plan.get("variance"))
     var_from_unc = _canonical_variance(uncertainty.get("variance") or uncertainty.get("method"))
+    if var_from_plan is not None and var_from_unc is not None and var_from_plan != var_from_unc:
+        raise UnsupportedRAnalysis("unsupported_variance")
     variance = var_from_unc or var_from_plan
-    if strategy in {"none", "multivariable"}:
+    if method == FIRTH_METHOD:
+        if "reps" in uncertainty and uncertainty.get("reps") not in (None,):
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if "seed" in uncertainty and uncertainty.get("seed") not in (None,):
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if test_mode:
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if variance is None:
+            variance = FIRTH_VARIANCE
+        if variance != FIRTH_VARIANCE:
+            raise UnsupportedRAnalysis("unsupported_variance")
+        bootstrap_reps = 0
+        bootstrap_seed = DEFAULT_BOOTSTRAP_SEED
+    elif missing_data == MICE_MISSING:
+        if "reps" in uncertainty and uncertainty.get("reps") not in (None,):
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if "seed" in uncertainty and uncertainty.get("seed") not in (None,):
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if test_mode:
+            raise UnsupportedRAnalysis("unsupported_variance")
+        if variance is None:
+            variance = MICE_VARIANCE
+        if variance != MICE_VARIANCE:
+            raise UnsupportedRAnalysis("unsupported_variance")
+        bootstrap_reps = 0
+        bootstrap_seed = DEFAULT_BOOTSTRAP_SEED
+    elif strategy in {"none", "multivariable"}:
         if variance is None:
             variance = "glm_wald"
         if variance not in {"glm_wald", "sandwich_hc0"}:
@@ -476,6 +573,10 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
         "test_mode": test_mode,
         "id_var": id_var,
         "primary_method": method,
+        "imputation_method": None if imputation_cfg is None else imputation_cfg["method"],
+        "imputation_m": None if imputation_cfg is None else imputation_cfg["m"],
+        "imputation_maxit": None if imputation_cfg is None else imputation_cfg["maxit"],
+        "imputation_seed": None if imputation_cfg is None else imputation_cfg["seed"],
     }
 
 
