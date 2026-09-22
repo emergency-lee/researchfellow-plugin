@@ -406,7 +406,7 @@ def test_effort_max_only_when_explicit(harness):
             "--skill",
             str(h["skill"]),
             "--model",
-            "gpt-5.6-luna",
+            "gpt-6-luna",
             "--effort",
             "max",
             "--codex-bin",
