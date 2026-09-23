@@ -42,6 +42,11 @@ Link the versioned knowledge assessment and input evidence: {{knowledge_assessme
 
 {{study_specific_recommendation_alternative_unsuitable_conditions}}
 
+<!-- Screen presentation required: the recommendation, the alternatives and the
+     unsuitable conditions above go into the confirmation question itself as the
+     candidate table in references/interaction-model.md. The researcher chooses from that
+     table; this file is the record, not the only place the evidence lives. -->
+
 ### 3.3 Covariates for Adjustment
 {{covariates}}
 

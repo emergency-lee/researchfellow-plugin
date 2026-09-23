@@ -78,8 +78,13 @@ or an LLM's confidence cannot promote either axis. See [execution-support.md](ex
 
 - First say what is currently defensible, what changes the decision, and what can be
   done next. Do not ask the user to choose from an unfiltered list of statistical names.
-  Name one primary estimand and one proposed execution route, not a sequence of
-  interchangeable model names. For adjusted binary contrasts, specify whether the
+  Instead filter to the 2–3 candidates that actually fit this study and present them as
+  the candidate table in [interaction-model.md](interaction-model.md) (estimand, method,
+  assumptions, this data's information, execution support, how interpretation changes,
+  recommendation). The researcher chooses; the recommendation is marked, not imposed.
+  Each candidate is one estimand with one execution route, not a sequence of
+  interchangeable model names. If only one candidate is defensible, say why the others
+  were excluded in one line each instead of inventing weak alternatives. For adjusted binary contrasts, specify whether the
   reported quantity is a model coefficient or standardized marginal risk contrast and
   its target distribution. A regression engine's availability does not prove support
   for its standardization or uncertainty procedure; check the exact route. If another

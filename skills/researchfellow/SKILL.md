@@ -48,7 +48,12 @@ method is implemented; never substitute an unverified preview for the intended a
   표·상태 라벨·폴더명·파일명 같은 구조 라벨은 영어로 쓴다 (FR-I10).
 - **Do not block; go shallow.** Only hard gates (feasibility/protocol/qc) and missing
   `[req]` artifacts stop progress. Soft gates and missing `[rec]` are conversation,
-  never a wall.
+  never a wall. "Not blocking" is about gates, not about the researcher's control: the
+  step-transition question and one-decision-per-question Level C confirmations are not
+  walls and are never skipped for speed (see Step Transitions).
+- **Decisions belong to the researcher; evidence is your job.** Put the evidence a
+  decision needs in the question itself (candidate table, search limits, definition
+  checks) — a file path alone is not evidence shown.
 
 ## Interaction grammar
 
@@ -76,14 +81,18 @@ Table/Figure formatting, 통계 코드 작성, 문법 교정, 보고지침 항�
 정답이 하나가 아니지만 합리적인 기본 선택이 있는 경우.
 
 **AI 행동:** **추천 → 이유 → 대안 → 선택이 결과에 미치는 영향**을 보여 준다.
-특별한 이유가 없으면 추천안을 그대로 쓸 수 있다. P2 + P4.
+추천은 표시이고 선택은 연구자가 한다. 통계 방법 선택은 후보 2~3개를 표로 보여 준다
+(`references/interaction-model.md` 후보 표 — 추정량·방법·가정·정보량·실행 지원·해석 차이·추천).
+`(Recommended)` 선택지에는 추천 이유 한 줄과 "고르지 않으면 달라지는 것" 한 줄을 붙인다.
+응답이 없는 것을 수락으로 기록하지 않는다. P2 + P4.
 
 예: cohort vs case-control, RR vs OR, regression vs IPTW, missing data 처리.
 
 ### Level C — 명시적 확인 필수
 
 연구자의 의도를 바꾸는 핵심 결정. 추천은 가능하지만 확인 없이 확정하지 않는다
-(P4, 한 화면 한 결정).
+(P4, **질문 하나에 결정 하나** — 연구 질문·primary·추론 방식을 한 질문에 묶지 않는다.
+기록 시 `--question-ref`를 붙이면 묶인 C 결정이 `level_c_bundled` 경고로 남는다).
 
 반드시 확인: 연구 질문 · causal/association · primary outcome · comparator ·
 time zero · estimand · 주요 eligibility · protocol · SAP primary · 결과 후
@@ -200,9 +209,10 @@ Then run the chosen entry path.
 the card copy, the S1 interview banks, and the S2–S5 procedures.
 
 **Desk (interactive HTML)** — the S1 interview and the S0 resume view prefer a local
-HTML page over pure chat: probe once per session with
-`python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/desk_server.py --probe-headless`,
-then follow `references/desk-interface.md` (payload schema, background launch, exit-code
+HTML page over pure chat. **Probe at the start of every session** (not optional) with
+`python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/desk_server.py --probe-headless --project-dir research`
+(omit `--project-dir` before the project exists; the probe then records `DESK_PROBED`
+once it does). If `likely_headless` is false, use the Desk for S1 and the dashboard; then follow `references/desk-interface.md` (payload schema, background launch, exit-code
 table). The Desk is an enhancement — on headless, timeout, or the user's "그냥 채팅으로
 할게요", the chat procedures apply unchanged.
 
@@ -240,7 +250,11 @@ declares the batch complete, run this pipeline (details in `references/material-
 4. **briefing (3 agendas)** — ① 할 수 있는 것 ② 자료 수준 평가(갭 리포트) ③ 시작점 제안
    (역추출 완료 고지).
 5. **Intake Gate** — batch-confirm reverse-filled drafts, retroactively clear soft gates,
-   run the real-data 3-gate / provenance interview individually.
+   ask the **data class** individually when data are offered (real clinical data vs
+   synthetic/public data the researcher brought — `state-machine.md` Data class), then run
+   the 3-gate / provenance interview individually. Sibling codebook/dictionary files the
+   scanner lists (`sibling_candidates`) are offered to the researcher before any code is
+   interpreted.
 
 Materials are optional: "없으면 건너뛰어도 됩니다." **Read `references/material-intake.md`
 before scanning or classifying anything.**
@@ -249,8 +263,10 @@ before scanning or classifying anything.**
 
 ## The 13-step workflow
 
-Steps 1–8 = Planning Mode (synthetic/mock, "NOT REAL DATA"). Steps 9–13 = Real-Data Mode
-(hard gates required). Full step procedures are in `references/workflow-steps.md`.
+Steps 1–8 = Planning Mode (synthetic/mock, "NOT REAL DATA"). Steps 9–13 = Data Mode on the
+declared `data_class` — `real`, or the researcher's `supplied_synthetic` data with every
+output watermarked (hard gates required either way). Skill-generated fake data never
+enters Steps 9–13 (rehearsal only). Full step procedures are in `references/workflow-steps.md`.
 
 | Step | 이름 | 산출 아티팩트 | 관문 |
 |---|---|---|---|
@@ -272,10 +288,18 @@ Steps 1–8 = Planning Mode (synthetic/mock, "NOT REAL DATA"). Steps 9–13 = Re
 
 ### Step Transitions — summarize, orient, confirm when needed
 
-After completing a step: **요약** (뭘 만들었는지, 파일명 포함) → **다음 안내** (다음 단계가
-뭐고 왜 필요한지 한 문장) → **필요한 확인** (진행 범위가 아직 승인되지 않았다면 확인).
-사용자가 이미 연속 진행을 요청했고 새로운 B/C 결정이 없으면 중간 단계마다 같은
-진행 질문을 반복하지 않는다. 핵심 C 결정·기존 hard gate·동의는 생략하지 않는다.
+After completing a step: **요약** (뭘 만들었는지, 파일명 포함, 그리고
+`progress_renderer.py table --project-dir research`의 **진행표 본문**) → **다음 안내** (다음
+단계가 뭐고 왜 필요한지 한 문장) → **전환 질문** (아래 서식).
+
+전환 질문을 생략할 수 있는 경우는 하나뿐이다: 연구자가 "확인 없이 Step N까지 진행해
+달라"처럼 **범위를 명시**했고, 그 발화를 `decision_tool.py record --field continuous_run
+--level B --source user --chosen through_step:N`으로 기록한 경우 — 그 범위 안에서만.
+"시작해 봐", "계속해", "일단 해 봐"는 범위 명시가 아니다. 기록이 없으면 매 단계 묻는다.
+전환할 때마다(답을 받았든 기록된 범위로 넘어가든) `decision_tool.py transition --project-dir
+research --from N --to M`을 호출한다. 기록 없이 넘어간 전환은 `state_tool validate`가
+`transition_unconfirmed` 경고로 드러낸다. 핵심 C 결정·hard gate·동의는 연속 진행 중에도
+생략하지 않는다. 예상 5분 이상 걸리는 자율 작업 전에는 P3 작업공표를 생략하지 않는다.
 **보고(P5)에는
 산출물 폴더 경로를 반드시 포함한다.** 첫 무브 요약은 해당 단계 폴더의 `SUMMARY.md`에도
 한국어 산문으로 전체 재작성해 저장하며, 이전 요약을 덮어쓴다. 단, rehearsal 활동 중에는 real
@@ -311,7 +335,9 @@ in `references/state-machine.md`.
 
 - **hard (3):** `gate.feasibility`, `gate.protocol`, `gate.qc`. Enforced deterministically
   by `state_tool gate-check` and `analysis_runner --mode real` — the LLM cannot talk past
-  them. Each is confirmed **individually** at Intake, never retroactively.
+  them. Each is confirmed **individually** at Intake, never retroactively. They confirm
+  that the data source is identified and recorded (`data_class` + `data_provenance`) and
+  each gate's own condition; every approval stores the `data_class` it was given under.
 - **soft (5):** `gate.go-no-go`, `gate.novelty`, `gate.endpoint`, `gate.results`,
   `gate.manuscript`. Resolved by conversation; may be approved retroactively at Intake.
 
@@ -349,7 +375,16 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py can-en
   `invalidate_artifacts` / `reset_steps` / `reset_gates` to `state.json`, then run
   `validate` to confirm no invariant broke.
 - `validate` (exit 1 = violations) and `gate-check --for real-analysis` (exit 2 = blocked)
-  round out the surface.
+  round out the surface. `validate` also returns `warnings` (never blocking):
+  `transition_unconfirmed`, `completed_step_missing_artifact`,
+  `completed_step_missing_summary`, `rehearsal_checkpoint_missing`,
+  `synthetic_watermark_missing`. Run it at every step completion and fix or explain each
+  warning in the P5 report. `gate_problems` in can-enter/gate-check names a hard gate
+  approved under a different `data_class` or without recorded provenance.
+- The researcher can see every recorded decision at any time: `decision_tool.py show
+  --project-dir research` prints the table; show it when asked "what have we decided".
+- Analyses outside the runner: `engine: external` + `external_analysis.py register`
+  (see `references/workflow-steps.md` Step 10). Never hand-write `real_results/`.
 
 The examples use `python3`; when `~/.researchfellow/venv/bin/python` exists, use that
 interpreter for every script instead. Check it with `env_check.py` before analysis.
@@ -445,9 +480,14 @@ Events: `PROJECT_INIT`, `STEP_STARTED`, `STEP_COMPLETED`, `GATE_APPROVED`,
 `ENTRY_POINT`, `ARTIFACT_IMPORTED`, `ARTIFACT_REVERSE_FILLED`, `GATE_RETROACTIVE`,
 `MATERIAL_RECLASSIFIED`, `PROVENANCE_ATTESTED`, `ARTIFACT_INVALIDATED`, `SCHEMA_UPGRADED`,
 `PHI_DETECTED`, `SESSION_RESUMED`, `SYNTHETIC_DATA_GENERATED`,
-`DECISION_RECORDED`.
+`DECISION_RECORDED`, `STEP_TRANSITION_CONFIRMED`, `DECISION_BUNDLE_WARNED`, `DESK_PROBED`.
 
-### Telemetry emission points (1:1 with the audit events above)
+### Telemetry emission points
+
+Only the audit events in the table below emit telemetry. Every other audit event —
+including `DECISION_RECORDED`, `DECISION_BUNDLE_WARNED`, `STEP_TRANSITION_CONFIRMED`,
+`DESK_PROBED` and `PROVENANCE_ATTESTED` — is local only: decisions and provenance sit next
+to research content, so they are never sent.
 
 Whenever you append one of these audit events, ALSO run the matching telemetry call
 (fire-and-forget — it always exits 0 and must never delay or block the flow). Read
