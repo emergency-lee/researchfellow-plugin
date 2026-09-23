@@ -482,3 +482,95 @@ def test_cli_nan_infinity_safe_json(run_script, tmp_path):
     joined = " ".join(str(w) for w in payload["warnings"])
     assert qg.NONFINITE_WARNING in joined
     _assert_no_leak(blob, "NaN", "Infinity", "-Infinity", "1e400", "inf", "Inf")
+
+
+def test_pairs_planted_dependence_ranks_above_independent_pair(run_script, tmp_path):
+    path = tmp_path / "pairs_rank.csv"
+    rows = ["arm,independent,outcome"]
+    for arm in ("A", "B"):
+        for independent in ("X", "Y"):
+            for _ in range(10):
+                outcome = "yes" if arm == "A" else "no"
+                rows.append(f"{arm},{independent},{outcome}")
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    proc = run_script(SCRIPT, "--data", str(path), "--op", "pairs")
+    assert proc.returncode == 0, proc.stderr
+    pairs = _payload(proc)["result"]["pairs"]
+    assert pairs[0]["columns"] == ["arm", "outcome"]
+    assert pairs[0]["chi2_per_df"] > pairs[1]["chi2_per_df"]
+
+
+@pytest.mark.parametrize(
+    "rows,n,chi2,df,min_expected,cramers_v",
+    [
+        (["A,X"] * 30 + ["A,Y"] * 10 + ["B,X"] * 10 + ["B,Y"] * 30,
+         80, 20.0, 1, 20.0, 0.5),
+        (["A,x"] * 3 + ["A,y"] * 2 + ["A,z"] + ["B,x"] + ["B,y"] * 2 + ["B,z"] * 3,
+         12, 2.0, 2, 2.0, (1 / 6) ** 0.5),
+    ],
+)
+def test_pairs_pearson_statistics_match_hand_computed_tables(
+    run_script, tmp_path, rows, n, chi2, df, min_expected, cramers_v
+):
+    path = tmp_path / f"pairs_{n}.csv"
+    path.write_text("a,b\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    proc = run_script(SCRIPT, "--data", str(path), "--op", "pairs")
+    assert proc.returncode == 0, proc.stderr
+    result = _payload(proc)["result"]
+    (pair,) = result["pairs"]
+    assert pair["columns"] == ["a", "b"]
+    assert pair["chi2"] == pytest.approx(chi2)
+    assert pair["df"] == df
+    assert pair["chi2_per_df"] == pytest.approx(chi2 / df)
+    assert pair["min_expected"] == pytest.approx(min_expected)
+    assert pair["cramers_v"] == pytest.approx(cramers_v)
+    assert pair["reliable"] is (min_expected >= 5)
+    assert "p_value" not in pair and "p-value" not in pair
+
+
+def test_pairs_excludes_pii_skips_level_limits_and_emits_no_cell_counts(run_script, tmp_path):
+    path = tmp_path / "pairs_privacy.csv"
+    path.write_text(
+        "arm,outcome,patient_name,constant,code\n"
+        "A,x,Alice,same,c1\n"
+        "A,x,Bob,same,c2\n"
+        "A,y,Alice,same,c3\n"
+        "B,y,Bob,same,c4\n"
+        "B,y,Alice,same,c5\n"
+        "B,x,Bob,same,c6\n",
+        encoding="utf-8",
+    )
+    proc = run_script(
+        SCRIPT, "--data", str(path), "--op", "pairs", "--max-levels", "3"
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = _payload(proc)
+    result = payload["result"]
+    assert result["excluded_pii_columns"] == ["patient_name"]
+    assert result["skipped_columns"] == [
+        {"column": "constant", "reason": "only_one_level"},
+        {"column": "code", "reason": "exceeds_max_levels"},
+    ]
+    assert all("patient_name" not in pair["columns"] for pair in result["pairs"])
+    assert set(result) == {"pairs", "excluded_pii_columns", "skipped_columns", "notes"}
+    for pair in result["pairs"]:
+        assert set(pair) == {
+            "columns", "chi2", "df", "chi2_per_df", "cramers_v", "min_expected", "reliable",
+        }
+    dumped = json.dumps(payload, ensure_ascii=False)
+    assert "Alice" not in dumped and "Bob" not in dumped
+    assert "c1" not in dumped
+    assert "cells" not in result and "counts" not in result and "observed" not in dumped
+    assert "n_rows" not in result
+
+
+def test_pairs_treats_empty_strings_as_freq_levels_and_documents_it(run_script, tmp_path):
+    path = tmp_path / "pairs_missing.csv"
+    path.write_text("arm,group\nA,x\nA,\nB,x\nB,\n", encoding="utf-8")
+    proc = run_script(SCRIPT, "--data", str(path), "--op", "pairs")
+    assert proc.returncode == 0, proc.stderr
+    result = _payload(proc)["result"]
+    assert [pair["columns"] for pair in result["pairs"]] == [["arm", "group"]]
+    assert result["pairs"][0]["chi2"] == pytest.approx(0.0)
+    assert any("빈 문자열" in note and "freq" in note for note in result["notes"])
