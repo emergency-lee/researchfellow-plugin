@@ -101,10 +101,13 @@ def test_level_c_bundle_warning_by_question_ref(tmp_path, run_script):
         step=5, question_ref="protocol_choice",
     )
     assert first.returncode == second.returncode == 0
-    assert json.loads(first.stdout)["warnings"] == []
+    assert json.loads(first.stdout)["warnings"] == [{"code": "prior_missing"}]
     payload = json.loads(second.stdout)
     assert payload["question_ref"] == "protocol_choice"
-    assert payload["warnings"] == [{"code": "level_c_bundled", "with": ["d-0001"]}]
+    assert payload["warnings"] == [
+        {"code": "prior_missing"},
+        {"code": "level_c_bundled", "with": ["d-0001"]},
+    ]
     warned = [event for event in _audit(project) if event["event"] == "DECISION_BUNDLE_WARNED"]
     assert warned[0]["details"] == {"decision_ids": ["d-0001", "d-0002"], "step": 5}
 
@@ -123,9 +126,12 @@ def test_level_c_bundle_warning_by_same_second_and_source(tmp_path, monkeypatch,
         assert exit_info.value.code == 0
         return json.loads(capsys.readouterr().out)
 
-    assert invoke("primary_outcome", "mortality")["warnings"] == []
+    assert invoke("primary_outcome", "mortality")["warnings"] == [{"code": "prior_missing"}]
     bundled = invoke("comparator", "usual_care")
-    assert bundled["warnings"] == [{"code": "level_c_bundled", "with": ["d-0001"]}]
+    assert bundled["warnings"] == [
+        {"code": "prior_missing"},
+        {"code": "level_c_bundled", "with": ["d-0001"]},
+    ]
     assert [event["event"] for event in _audit(project)].count("DECISION_BUNDLE_WARNED") == 1
 
 

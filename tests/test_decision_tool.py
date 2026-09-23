@@ -140,7 +140,7 @@ def test_check_ok_without_real_results(tmp_path, run_script):
     assert recorded.returncode == 0, recorded.stderr
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_blocks_post_hoc_primary_change(tmp_path, run_script):
@@ -188,7 +188,7 @@ def test_check_ok_when_decision_is_before_t0(tmp_path, run_script):
     )
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_uses_path_mtime_as_t0(tmp_path, run_script):
@@ -220,7 +220,7 @@ def test_check_t0_unknown_without_scientific_decisions_is_ok(tmp_path, run_scrip
     _patch_state(project)
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_t0_unknown_with_scientific_decision_fails_closed(tmp_path, run_script):
@@ -260,7 +260,7 @@ def test_check_t0_unknown_ignores_cosmetic_and_level_a_caption(tmp_path, run_scr
     assert recorded.returncode == 0, recorded.stderr
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_ok_on_reversal_to_pre_t0_chosen(tmp_path, run_script):
@@ -301,7 +301,7 @@ def test_check_ok_on_reversal_to_pre_t0_chosen(tmp_path, run_script):
     )
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_ok_for_exploratory_kind(tmp_path, run_script):
@@ -322,7 +322,7 @@ def test_check_ok_for_exploratory_kind(tmp_path, run_script):
     assert payload["kind"] == "exploratory"
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_record_rejects_non_slug_field(tmp_path, run_script):
@@ -441,7 +441,7 @@ def test_check_ok_for_post_t0_rounding_caption(tmp_path, run_script):
         assert recorded.returncode == 0, recorded.stderr
     proc = run_script(DECISION, "check", "--project-dir", str(project))
     assert proc.returncode == 0, proc.stdout
-    assert json.loads(proc.stdout) == {"ok": True}
+    assert json.loads(proc.stdout) == {"ok": True, "falsification_due": []}
 
 
 def test_check_missing_decision_timestamp_fails_closed(tmp_path, run_script):
@@ -530,4 +530,4 @@ def test_check_ignores_continuous_run_and_bundle_warning_audit(tmp_path, run_scr
 
     checked = run_script(DECISION, "check", "--project-dir", str(project))
     assert checked.returncode == 0, checked.stdout
-    assert json.loads(checked.stdout) == {"ok": True}
+    assert json.loads(checked.stdout) == {"ok": True, "falsification_due": []}

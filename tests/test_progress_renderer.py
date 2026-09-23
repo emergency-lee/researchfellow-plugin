@@ -25,7 +25,10 @@ def test_renderer_matches_snapshots_and_is_byte_stable(tmp_path, fixtures_dir, r
     assert first.stderr == ""
     first_progress = (project / "PROGRESS.md").read_bytes()
     first_log = (project / "RESEARCH_LOG.md").read_bytes()
-    assert first_progress == (source / "expected_PROGRESS.md").read_bytes()
+    expected_progress = (source / "expected_PROGRESS.md").read_bytes().replace(
+        b"## Progress\n\n", b"## Progress\n\nEngagement: peer\n\n", 1,
+    )
+    assert first_progress == expected_progress
     assert first_log == (source / "expected_RESEARCH_LOG.md").read_bytes()
     assert state_path.read_bytes() == before_state
     assert audit_path.read_bytes() == before_audit
@@ -53,13 +56,16 @@ def test_table_outputs_step_progress_and_optional_data_class(tmp_path, run_scrip
     proc = run_script(RENDERER, "table", "--project-dir", str(project))
     assert proc.returncode == 0
     lines = proc.stdout.splitlines()
-    table_start = 0
+    table_start = lines.index("| Step | Name | Status |")
+    assert "Engagement: peer" in lines
     if data_class is not None:
-        assert lines[:2] == [
-            "Data class: supplied_synthetic — NEDIS synthetic cohort [MASKED:phone_kr]", "",
+        assert lines[:4] == [
+            "Data class: supplied_synthetic — NEDIS synthetic cohort [MASKED:phone_kr]",
+            "",
+            "Engagement: peer",
+            "",
         ]
         assert "010-1234-5678" not in proc.stdout
-        table_start = 2
     else:
         assert not any(line.startswith("Data class:") for line in lines)
     assert lines[table_start] == "| Step | Name | Status |"
@@ -82,7 +88,73 @@ def test_render_adds_non_null_data_class_only_to_progress(tmp_path, fixtures_dir
     assert proc.returncode == 0
     progress = (project / "PROGRESS.md").read_text(encoding="utf-8")
     assert "Data class: supplied_synthetic — NEDIS synthetic cohort" in progress
+    assert "Engagement: peer" in progress
     assert (project / "RESEARCH_LOG.md").read_bytes() == (source / "expected_RESEARCH_LOG.md").read_bytes()
+
+
+def test_renderer_deliberation_lines_and_tolerant_assumption_projection(tmp_path, run_script):
+    project = tmp_path / "deliberation"
+    system = project / ".system"
+    system.mkdir(parents=True)
+    state = {
+        "project_name": "deliberation",
+        "steps": {},
+        "gates": {},
+        "artifacts": {"real_results": {"path": "10_analysis/real_results/results.json"}},
+    }
+    (system / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    (system / "audit.jsonl").write_text("", encoding="utf-8")
+    decisions = [
+        {"id": "d-0001", "at": "2026-01-01T00:00:00Z", "kind": "decision",
+         "level": "B", "field": "primary_analysis", "chosen": "A"},
+        {"id": "d-0002", "at": "2026-01-02T00:00:00Z", "kind": "decision",
+         "level": "B", "field": "estimand", "chosen": "B", "because": ["d-0001"]},
+        {"id": "d-0003", "at": "2026-01-03T00:00:00Z", "kind": "decision",
+         "level": "B", "field": "primary_analysis", "chosen": "C"},
+        {"id": "d-0004", "at": "2026-01-04T00:00:00Z", "kind": "decision",
+         "level": "B", "field": "engagement_mode", "chosen": "fast", "source": "user"},
+    ]
+    (system / "decisions.jsonl").write_text(
+        "".join(json.dumps(item) + "\n" for item in decisions), encoding="utf-8",
+    )
+    assumptions = [
+        {"type": "add", "id": "a-0001", "step": 6, "decision_ref": None,
+         "statement": "Unsigned premise", "testability": "untestable", "diagnostic": None},
+        {"type": "add", "id": "a-0002", "step": 6, "decision_ref": None,
+         "statement": "Signed premise", "testability": "untestable", "diagnostic": None},
+        {"type": "sign", "assumption_id": "a-0002", "basis": "My clinical experience",
+         "source": "user"},
+        {"type": "add", "id": "a-0003", "step": 6, "decision_ref": "d-0001",
+         "statement": "Pending diagnostic", "testability": "checkable", "diagnostic": "Check X"},
+        {"type": "add", "id": "a-0004", "step": 6, "decision_ref": "d-0001",
+         "statement": "Checked diagnostic", "testability": "checkable", "diagnostic": "Check Y"},
+        {"type": "check_result", "assumption_id": "a-0004", "outcome": "pass", "ref": "cell:1"},
+    ]
+    (system / "assumptions.jsonl").write_text(
+        "not valid json\n" + "".join(json.dumps(item) + "\n" for item in assumptions),
+        encoding="utf-8",
+    )
+
+    table = run_script(RENDERER, "table", "--project-dir", str(project))
+    assert table.returncode == 0
+    for line in (
+        "Decisions to reconfirm: 1",
+        "Engagement: fast",
+        "Open assumptions: 2 (untestable unsigned 1, checks pending 1)",
+    ):
+        assert line in table.stdout
+
+    rendered = run_script(RENDERER, "render", "--project-dir", str(project))
+    assert rendered.returncode == 0
+    progress = (project / "PROGRESS.md").read_text(encoding="utf-8")
+    assert "Decisions to reconfirm: 1" in progress
+    assert "Engagement: fast" in progress
+    assert "Open assumptions: 2 (untestable unsigned 1, checks pending 1)" in progress
+
+    (system / "assumptions.jsonl").write_bytes(b"\xff\xfe")
+    malformed = run_script(RENDERER, "table", "--project-dir", str(project))
+    assert malformed.returncode == 0
+    assert "Open assumptions:" not in malformed.stdout
 
 
 def test_renderer_skips_unknown_events_and_never_quotes_unsafe_details(tmp_path, run_script):

@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import phi_detect
+import decision_tool
 from rf_paths import resolve_state_path, resolve_system_dir, resolve_system_file
 from state_tool import GATE_TYPE, STEP_LABELS_KO, STEP_NAMES, V1_GATE_MAP, detect_schema
 
@@ -169,6 +170,109 @@ def render_step_table(state: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _open_assumption_counts(project_dir: str, state: Dict[str, Any]) -> Tuple[int, int, int]:
+    path = Path(project_dir) / ".system" / "assumptions.jsonl"
+    if not path.is_file():
+        return 0, 0, 0
+    records: List[Dict[str, Any]] = []
+    try:
+        with path.open(encoding="utf-8") as file:
+            for line in file:
+                if not line.strip():
+                    continue
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    records.append(value)
+    except (OSError, UnicodeError):
+        return 0, 0, 0
+
+    adds: Dict[str, Dict[str, Any]] = {}
+    signed: set[str] = set()
+    checked: set[str] = set()
+    for record in records:
+        record_type = record.get("type")
+        if record_type == "add":
+            assumption_id = record.get("id")
+            decision_ref = record.get("decision_ref")
+            testability = record.get("testability")
+            diagnostic = record.get("diagnostic")
+            if (
+                isinstance(assumption_id, str)
+                and re.fullmatch(r"a-\d+", assumption_id)
+                and isinstance(record.get("step"), int)
+                and not isinstance(record.get("step"), bool)
+                and (decision_ref is None or (
+                    isinstance(decision_ref, str)
+                    and decision_tool.DECISION_ID_RE.fullmatch(decision_ref)
+                ))
+                and isinstance(record.get("statement"), str)
+                and record["statement"].strip()
+                and testability in {"checkable", "untestable"}
+                and (diagnostic is None or isinstance(diagnostic, str))
+                and (testability != "checkable" or (
+                    isinstance(diagnostic, str) and diagnostic.strip()
+                ))
+            ):
+                adds[assumption_id] = record
+        elif record_type == "sign":
+            assumption_id = record.get("assumption_id")
+            basis = record.get("basis")
+            if (
+                isinstance(assumption_id, str)
+                and isinstance(basis, str) and basis.strip()
+                and record.get("source") == "user"
+            ):
+                signed.add(assumption_id)
+        elif record_type == "check_result":
+            assumption_id = record.get("assumption_id")
+            if (
+                isinstance(assumption_id, str)
+                and record.get("outcome") in {"pass", "concern", "fail"}
+            ):
+                checked.add(assumption_id)
+
+    artifacts = state.get("artifacts") if isinstance(state.get("artifacts"), dict) else {}
+    real_results_registered = isinstance(artifacts.get("real_results"), dict)
+    untestable_unsigned = sum(
+        1 for assumption_id, record in adds.items()
+        if record.get("testability") == "untestable" and assumption_id not in signed
+    )
+    checks_pending = sum(
+        1 for assumption_id, record in adds.items()
+        if real_results_registered
+        and record.get("testability") == "checkable"
+        and assumption_id not in checked
+    )
+    return untestable_unsigned + checks_pending, untestable_unsigned, checks_pending
+
+
+def _deliberation_lines(project_dir: Optional[str], state: Dict[str, Any]) -> List[str]:
+    records: List[Dict[str, Any]] = []
+    if project_dir is not None:
+        try:
+            records = decision_tool.read_decisions(project_dir)
+        except OSError:
+            records = []
+    stale = decision_tool.find_stale_decisions(records)
+    stale_count = len({item["decision_id"] for item in stale})
+    mode, _decision_id = decision_tool.effective_engagement(records)
+    lines: List[str] = []
+    if stale_count:
+        lines.append(f"Decisions to reconfirm: {stale_count}")
+    lines.append(f"Engagement: {mode}")
+    if project_dir is not None:
+        open_count, unsigned_count, pending_count = _open_assumption_counts(project_dir, state)
+        if open_count:
+            lines.append(
+                f"Open assumptions: {open_count} "
+                f"(untestable unsigned {unsigned_count}, checks pending {pending_count})"
+            )
+    return lines
+
+
 def _completed_count(state: Dict[str, Any]) -> int:
     steps = state.get("steps") if isinstance(state.get("steps"), dict) else {}
     return sum(
@@ -227,7 +331,7 @@ def _blockers(state: Dict[str, Any]) -> List[str]:
     return rendered
 
 
-def render_progress(state: Dict[str, Any]) -> str:
+def render_progress(state: Dict[str, Any], project_dir: Optional[str] = None) -> str:
     project_name = state.get("project_name")
     title = project_name if isinstance(project_name, str) and project_name.strip() else "ResearchFellow"
     lines = [f"# {title}", ""]
@@ -237,7 +341,8 @@ def render_progress(state: Dict[str, Any]) -> str:
     card = state.get("research_card")
     if isinstance(card, str) and card.strip():
         lines.extend([card.strip(), ""])
-    lines.extend(["## Progress", "", *render_step_table(state).splitlines()])
+    lines.extend(["## Progress", "", *_deliberation_lines(project_dir, state), ""])
+    lines.extend(render_step_table(state).splitlines())
     completion = f"완료 {_completed_count(state)}/12"
     imported = _imported_count(state)
     lines.extend(["", f"{completion} · 반입 {imported}단계" if imported else completion])
@@ -429,7 +534,7 @@ def render(project_dir: str) -> None:
     state = _load_json(state_path)
     events = _read_audit(audit_path)
     root = Path(project_dir)
-    (root / "PROGRESS.md").write_text(render_progress(state), encoding="utf-8")
+    (root / "PROGRESS.md").write_text(render_progress(state, project_dir), encoding="utf-8")
     log = render_research_log(events, state)
     decisions_path = os.path.join(resolve_system_dir(project_dir), "decisions.jsonl")
     if os.path.isfile(decisions_path):
@@ -447,6 +552,8 @@ def render_table(project_dir: str) -> None:
     data_class_line = _data_class_line(state)
     if data_class_line is not None:
         lines.extend([data_class_line, ""])
+    lines.extend(_deliberation_lines(project_dir, state))
+    lines.append("")
     lines.append(render_step_table(state))
     print("\n".join(lines))
 
