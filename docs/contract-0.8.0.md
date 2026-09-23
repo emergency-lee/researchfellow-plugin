@@ -272,3 +272,148 @@ logistic g-computation (RD/RR, ATE, iid refit bootstrap) with
 
 Everything else is read-only for units. `tests/conftest.py` and fixtures shared by other
 units are read-only; add new fixtures under a unit-named subfolder.
+
+---
+
+# Part 2 — researcher deliberation (added 2026-09-24)
+
+User decision `researchfellow-deliberation-20260924`: adopt I13, I1, I6, I7, I10, I16 plus
+I2, I8, I12 from `/Users/sjlee/Projects/researchfellow/docs/brainstorm-researcher-deliberation_2026-09-24.md`,
+all in 0.8.0. Goal: the researcher states *why* — before the recommendation (prior,
+falsification), and after it (chain, assumptions, emphasis, objections). Nothing here is a
+gate. Missing deliberation surfaces as a warning or an open item, never a block.
+
+## K13. Decision chain (I13)
+
+`decision_tool.py record` gains repeatable `--because <decision id>` and
+`--evidence <ref>`. Stored as `because: [ids]`, `evidence: [refs]` (empty lists when absent).
+- `because` ids must already exist in decisions.jsonl → else exit 1 (`unknown_because`).
+- evidence ref pattern `^(pmid|doi|profile|artifact|cell|url|file):[A-Za-z0-9_./:#?=&%-]{1,160}$` → else exit 1.
+- `decision_tool.py show --why <field>` prints, as markdown, the latest decision for that
+  field and recursively its `because` ancestors as an indented list
+  (`- d-0007 primary_analysis = … (because d-0004, d-0003; evidence pmid:…)`), cycle-safe.
+- `decision_tool.py stale --project-dir P` → JSON `{"needs_reconfirm": [{"decision_id",
+  "field", "superseded_ancestor", "newer_decision"}]}`: a decision needs reconfirmation when
+  any id in its `because` has a later record for the same field (the ancestor was
+  superseded) and the decision's own field has no record after that newer ancestor record.
+  Exit 0 always. `progress_renderer` (PROGRESS.md and `table`) prints
+  `Decisions to reconfirm: N` when N > 0.
+
+## K14. Prior before reveal (I1)
+
+`record` gains `--prior <text>`, `--prior-reason <text>`, `--prior-skipped`,
+`--ai-recommendation <text>` (all PHI-masked like other free text).
+Stored: `prior` = `{"choice": ..., "reason": ...}` | `"skipped"` | `null`;
+`ai_recommendation` (string|null); `changed_after_reveal` = `true`/`false` when prior is an
+object and ai_recommendation is present (true iff normalized `chosen` ≠ normalized
+`prior.choice`, normalization = casefold + collapse whitespace), else `null`.
+`--prior` and `--prior-skipped` together → exit 1.
+Warning (output `warnings`, not exit): `prior_missing` when level C, kind `decision`, the
+effective engagement mode (K15) is `peer` or `guided`, and prior is null. In `guided` mode
+the same warning applies to level B decisions whose field is one of
+`primary_analysis, estimand, missing_data, sensitivity_strategy, covariates`.
+
+## K15. Engagement dial (I16)
+
+Decision field `engagement_mode`, `--chosen` ∈ `peer | guided | fast`, `--source user`
+required (else exit 1), level B. Effective mode = latest such record; **default `peer`**
+when none. `decision_tool.py mode --project-dir P` prints `{"engagement_mode": ..., "decision_id": ...|null}`.
+`progress_renderer` prints `Engagement: <mode>` in PROGRESS.md and `table`.
+
+| mode | adds on top of 0.8.0 part 1 |
+|---|---|
+| `fast` | nothing |
+| `peer` | I1 prior for level C · I2 falsification for level C · I7 cards for untestable assumptions · I10 emphasis marks · I12 objections at Step 6 and 11 · I6 preview when ≥ 2 validated candidates · I8 grid offered |
+| `guided` | peer + prior for key level B statistical choices (K14) + fuller explanations |
+
+## K16. Falsification condition (I2)
+
+`record` gains `--falsify <text>` and `--falsify-step <9|10|11>` (default 10 when
+`--falsify` given). Stored `falsification` = `{"condition": ..., "check_at_step": N}` | null.
+New kind `falsification_review`: `record --kind falsification_review --because d-000N
+--chosen held|triggered|unclear --rationale <what was observed>`; `--because` exactly one id
+of a decision with a falsification, else exit 1. `decision_tool.py check` output gains
+`falsification_due: [{"decision_id","field","condition","check_at_step"}]` for decisions
+whose `check_at_step` ≤ the highest step with status `in_progress`/`completed` in state and
+that have no `falsification_review`. This never changes check's exit code.
+`triggered` is not a post-hoc change by itself; the actual changed decision is recorded as
+usual and `check` treats it as a pre-committed change (not a P7 post-hoc primary change) when
+its `because` contains the `falsification_review` id whose chosen is `triggered`.
+
+## K17. Reviewer objections (I12)
+
+New kind `objection_response`: `record --kind objection_response --field reviewer_objection
+--chosen rebut|accept_limitation|change --alternatives <objection text> --rationale
+<researcher's answer> --because <targeted decision ids (≥1)> --step 6|11`. Not a post-hoc
+scientific field. `show` lists objections under a `### Objections` heading with their target ids.
+
+## K18. Assumption cards (I7)
+
+New `scripts/assumption_tool.py`, file `research/.system/assumptions.jsonl` (append-only,
+PHI-masked text, `rf_paths` resolvers). Record types (`type` key):
+- `add`: `id` a-000N, `step`, `decision_ref` (decision id|null), `statement`,
+  `testability` `checkable|untestable`, `diagnostic` (string|null; required when checkable).
+- `sign`: `assumption_id`, `basis` (researcher's own words, ≥1 char), `source` must be `user`.
+- `worry`: `assumption_id`, `rank` 1|2|3 (1 = most worrying); latest per assumption wins.
+- `check_result`: `assumption_id` (checkable only), `outcome` `pass|concern|fail`, `ref` (cell/artifact ref|null).
+CLI: `add`, `sign`, `worry`, `check-result`, `list` (markdown table: id, statement,
+testability, signed?, worry, check outcome), `open` (JSON: untestable without `sign`;
+checkable without `check_result` once a real_results artifact is registered in state).
+Exit 1 on unknown ids/invalid values. `progress_renderer` prints
+`Open assumptions: N (untestable unsigned U, checks pending C)` when N > 0.
+Sensitivity analyses are chosen from worry rank 1–2 (host procedure).
+
+## K19. Consequence preview (I6)
+
+New `scripts/candidate_preview.py --project-dir P --data-path <csv> --plan <a.json> --plan <b.json> [...]`
+(2–4 plans, each with `label` key). Runs every plan through the runner's **synthetic**
+execution path (`analysis_contract` API; no gate checks) and writes
+`research/08_dry_run/candidate_preview.json` + prints a markdown table:
+`label | estimand/measure | estimate | 95% CI | N analysed | execution support | note`.
+Refuses (exit 1) any input that does **not** carry the in-band `is_synthetic` watermark —
+preview never runs on real or supplied data (no forking paths on data that becomes results).
+Unsupported plans appear as rows with `unsupported: <reason>`, not a crash.
+Every output line carries `NOT REAL DATA — PREVIEW`.
+
+## K20. Pre-declared specification grid (I8)
+
+New `scripts/spec_grid.py`:
+- `declare --project-dir P --grid grid.json` — grid = `{"base_plan": <plan path>,
+  "dimensions": {"<plan key>": [values...], ...}, "primary": {"<key>": value, ...}}`;
+  total specs ≤ 32; every spec must pass plan validation (invalid → exit 1 listing them);
+  writes `research/10_analysis/spec-grid.json` with `declared_at` and `grid_sha256`.
+  **Refused (exit 2) if a real_results artifact already exists in state or on disk** —
+  declaration must precede results.
+- `run --project-dir P --data-path <csv> [--mode real|synthetic]` — runs every spec;
+  `real` uses the same `check_real_data_gates` as the runner; writes
+  `research/10_analysis/spec-grid-results.json` (spec key, estimate, CI, N, status) and
+  refuses when spec-grid.json's hash changed after declaration.
+- `position --project-dir P` — markdown: primary estimate, its rank among estimable specs,
+  min/median/max, count of specs whose CI excludes the null, and a one-line sentence.
+No p-values.
+
+## K21. Emphasis marks and spin checks (I10)
+
+`claim_map.py` anchor grammar gains optional attributes:
+`<!-- claim: table:2 emphasis=headline prespecified=yes -->` (`emphasis` ∈
+headline|supporting|exploratory, `prespecified` ∈ yes|no). Old anchors stay valid
+(attributes absent → `null`). Output claims gain `emphasis`, `prespecified`,
+`spin_flags: [...]`; top-level `spin_summary: {code: count}`. New optional CLI
+`--design association|causal` (default association) and `--primary-anchor table:2`.
+Flags:
+- `headline_not_prespecified` — emphasis=headline and prespecified=no.
+- `primary_not_headlined` — `--primary-anchor` given and no headline claim uses that anchor.
+- `causal_language` — design association and the claim sentence contains a causal verb from
+  a fixed lexicon (en: reduce(d|s), prevent(ed|s), cause(d|s), improve(d|s), led to, lowers?,
+  effect of, protective; ko: 감소시, 예방, 유발, 개선시, 효과가 있, 낮추). Word-boundary for en.
+- `emphasis_unset` — claim inside Abstract or Conclusion(s) section without emphasis.
+Existing output fields and statuses unchanged.
+
+## Ownership (part 2)
+
+| unit | owns | contract |
+|---|---|---|
+| U3 (resume) | `decision_tool.py`, `progress_renderer.py`, their tests, `tests/test_transitions.py`, new `tests/test_deliberation.py` | K13 K14 K15 K16 K17, renderer lines of K13 K15 K18 |
+| U6 assumptions | new `scripts/assumption_tool.py`, new `tests/test_assumption_tool.py` | K18 |
+| U7 preview/grid | new `scripts/candidate_preview.py`, new `scripts/spec_grid.py`, new tests | K19 K20 (reads `analysis_contract`/`analysis_runner`/`state_tool` APIs, does not edit them) |
+| U8 claims | `scripts/claim_map.py`, `tests/test_claim_map.py`, `tests/test_claim_bindings.py` | K21 |
