@@ -30,8 +30,18 @@ COSMETIC_FIELDS = frozenset({
 })
 SOURCES = ("user", "recommended_accepted", "autonomous")
 LEVELS = ("A", "B", "C")
-KINDS = ("decision", "knowledge_check", "exploratory")
+KINDS = (
+    "decision", "knowledge_check", "exploratory",
+    "falsification_review", "objection_response",
+)
 SLUG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+CONTINUOUS_RUN_RE = re.compile(r"^through_step:(1[0-3]|[1-9])$")
+DECISION_ID_RE = re.compile(r"^d-\d+$")
+EVIDENCE_RE = re.compile(r"^(?:pmid|doi|profile|artifact|cell|url|file):[A-Za-z0-9_./:#?=&%-]{1,160}$")
+ENGAGEMENT_MODES = frozenset({"peer", "guided", "fast"})
+GUIDED_PRIOR_FIELDS = frozenset({
+    "primary_analysis", "estimand", "missing_data", "sensitivity_strategy", "covariates",
+})
 T0_UNKNOWN_NOTE = (
     "실제 분석 결과는 등록되어 있으나 산출 시점을 확인할 수 없습니다. "
     "verified_at, 감사 기록의 ARTIFACT_CREATED, 결과 파일 시각이 모두 없습니다."
@@ -148,6 +158,220 @@ def _merge_rules(*groups: Iterable[str]) -> List[str]:
     return merged
 
 
+def _at_second(value: Any) -> Optional[datetime]:
+    parsed = _parse_iso(value)
+    if parsed is None:
+        return None
+    return parsed.astimezone(timezone.utc).replace(microsecond=0)
+
+
+def _bundle_peers(records: List[Dict[str, Any]], record: Dict[str, Any]) -> List[str]:
+    if record.get("kind") != "decision" or record.get("level") != "C":
+        return []
+    question_ref = record.get("question_ref")
+    peers: List[str] = []
+    for existing in records:
+        if existing.get("kind") != "decision" or existing.get("level") != "C":
+            continue
+        existing_ref = existing.get("question_ref")
+        matches = (
+            existing_ref == question_ref
+            if question_ref is not None
+            else existing_ref is None
+            and existing.get("source") == record.get("source")
+            and _at_second(existing.get("at")) == _at_second(record.get("at"))
+        )
+        if not matches:
+            continue
+        decision_id = existing.get("id")
+        if isinstance(decision_id, str) and DECISION_ID_RE.fullmatch(decision_id):
+            peers.append(decision_id)
+    return peers
+
+
+def _latest_continuous_run(records: List[Dict[str, Any]], now: datetime) -> Tuple[Optional[str], Optional[int]]:
+    latest: Optional[Dict[str, Any]] = None
+    for record in records:
+        if record.get("field") == "continuous_run" and record.get("kind", "decision") == "decision":
+            latest = record
+    if latest is None or latest.get("level") != "B" or latest.get("source") != "user":
+        return None, None
+    match = CONTINUOUS_RUN_RE.fullmatch(str(latest.get("chosen", "")))
+    recorded_at = _parse_iso(latest.get("at"))
+    if match is None or recorded_at is None or recorded_at >= now:
+        return None, None
+    decision_id = latest.get("id")
+    return (decision_id if isinstance(decision_id, str) else None, int(match.group(1)))
+
+
+def _markdown_cell(value: Any) -> str:
+    text = value if isinstance(value, str) else "" if value is None else str(value)
+    masked, _ = _redact(text)
+    return masked.replace("\r", " ").replace("\n", " ").replace("|", "\\|")
+
+
+def _normalized_choice(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+def _ordered_records(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    indexed = list(enumerate(records))
+    indexed.sort(key=lambda pair: (
+        _parse_iso(pair[1].get("at")) is not None,
+        _parse_iso(pair[1].get("at")) or datetime.min.replace(tzinfo=timezone.utc),
+        pair[0],
+    ))
+    return [record for _index, record in indexed]
+
+
+def _because_ids(record: Dict[str, Any]) -> List[str]:
+    values = record.get("because")
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list):
+        return []
+    return [value for value in values if isinstance(value, str)]
+
+
+def read_decisions(project_dir: str) -> List[Dict[str, Any]]:
+    """Read the project's tolerant decisions.jsonl projection."""
+    return _read_jsonl(_decisions_path(project_dir))
+
+
+def effective_engagement(records: List[Dict[str, Any]]) -> Tuple[str, Optional[str]]:
+    latest: Optional[Dict[str, Any]] = None
+    for record in _ordered_records(records):
+        if (
+            record.get("kind") == "decision"
+            and record.get("field") == "engagement_mode"
+            and record.get("level") == "B"
+            and record.get("source") == "user"
+            and record.get("chosen") in ENGAGEMENT_MODES
+        ):
+            latest = record
+    if latest is None:
+        return "peer", None
+    decision_id = latest.get("id")
+    return str(latest["chosen"]), decision_id if isinstance(decision_id, str) else None
+
+
+def find_stale_decisions(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Find decisions whose cited ancestor was superseded without a later reconfirmation."""
+    ordered = _ordered_records(records)
+    by_id = {
+        record["id"]: index
+        for index, record in enumerate(ordered)
+        if isinstance(record.get("id"), str)
+    }
+    decision_indices = [
+        index for index, record in enumerate(ordered)
+        if record.get("kind") == "decision"
+    ]
+    stale: List[Dict[str, Any]] = []
+    emitted: set[Tuple[str, str, str]] = set()
+    for decision_index in decision_indices:
+        decision = ordered[decision_index]
+        decision_id = decision.get("id")
+        decision_field = decision.get("field")
+        if not isinstance(decision_id, str) or not isinstance(decision_field, str):
+            continue
+        for ancestor_id in _because_ids(decision):
+            ancestor_index = by_id.get(ancestor_id)
+            if ancestor_index is None:
+                continue
+            ancestor = ordered[ancestor_index]
+            ancestor_field = ancestor.get("field")
+            if not isinstance(ancestor_field, str):
+                continue
+            superseders = [
+                index for index in decision_indices
+                if index > ancestor_index and ordered[index].get("field") == ancestor_field
+            ]
+            if not superseders:
+                continue
+            newer_index = superseders[-1]
+            newer = ordered[newer_index]
+            if any(
+                index > newer_index and ordered[index].get("field") == decision_field
+                for index in decision_indices
+            ):
+                continue
+            newer_id = newer.get("id")
+            if not isinstance(newer_id, str):
+                continue
+            key = (decision_id, ancestor_id, newer_id)
+            if key in emitted:
+                continue
+            emitted.add(key)
+            stale.append({
+                "decision_id": decision_id,
+                "field": decision_field,
+                "superseded_ancestor": ancestor_id,
+                "newer_decision": newer_id,
+            })
+    return stale
+
+
+def _triggered_review_ids(records: List[Dict[str, Any]]) -> set[str]:
+    return {
+        record["id"]
+        for record in records
+        if record.get("kind") == "falsification_review"
+        and record.get("chosen") == "triggered"
+        and isinstance(record.get("id"), str)
+    }
+
+
+def _is_triggered_precommit(record: Dict[str, Any], triggered_review_ids: set[str]) -> bool:
+    return any(ref in triggered_review_ids for ref in _because_ids(record))
+
+
+def _falsification_due(records: List[Dict[str, Any]], state: Dict[str, Any]) -> List[Dict[str, Any]]:
+    steps = state.get("steps") if isinstance(state.get("steps"), dict) else {}
+    highest = 0
+    for raw_step, entry in steps.items():
+        if not isinstance(entry, dict) or entry.get("status") not in {"in_progress", "completed"}:
+            continue
+        try:
+            step = int(raw_step)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= step <= 13:
+            highest = max(highest, step)
+    reviewed = {
+        target
+        for record in records
+        if record.get("kind") == "falsification_review"
+        for target in _because_ids(record)
+    }
+    due: List[Dict[str, Any]] = []
+    for record in _ordered_records(records):
+        falsification = record.get("falsification")
+        if record.get("kind") != "decision" or not isinstance(falsification, dict):
+            continue
+        decision_id = record.get("id")
+        field = record.get("field")
+        condition = falsification.get("condition")
+        check_at_step = falsification.get("check_at_step")
+        if (
+            not isinstance(decision_id, str)
+            or not isinstance(condition, str)
+            or isinstance(check_at_step, bool)
+            or not isinstance(check_at_step, int)
+            or check_at_step > highest
+            or decision_id in reviewed
+        ):
+            continue
+        condition, _rules = _redact(condition)
+        due.append({
+            "decision_id": decision_id,
+            "field": field,
+            "condition": condition,
+            "check_at_step": check_at_step,
+        })
+    return due
+
+
 def _load_state(project_dir: str) -> Dict[str, Any]:
     path = resolve_state_path(project_dir)
     if not os.path.isfile(path):
@@ -254,13 +478,92 @@ def cmd_record(args: argparse.Namespace) -> None:
             level = "A"
         if not field:
             field = "knowledge_check"
-    elif not level or not field:
+    elif kind == "decision" and (not level or not field):
         _emit({"error": "--level and --field are required when --kind is decision"}, 1)
-    _require_slug(field)
+    elif kind == "exploratory" and (not level or not field):
+        _emit({"error": "--level and --field are required when --kind is decision"}, 1)
+    elif kind == "falsification_review":
+        field = None
+        level = None
+    elif kind == "objection_response" and field != "reviewer_objection":
+        _emit({"error": "objection_response field must be reviewer_objection"}, 1)
+    if args.step is None and kind != "falsification_review":
+        _emit({"error": "--step is required"}, 2)
+    if field is not None:
+        _require_slug(field)
     if args.artifact_ref is not None:
         _require_slug(args.artifact_ref)
+    if args.question_ref is not None:
+        _require_slug(args.question_ref)
+    if field == "continuous_run":
+        if args.source != "user":
+            _emit({"error": "continuous_run rule: --source must be user"}, 1)
+        if not CONTINUOUS_RUN_RE.fullmatch(args.chosen):
+            _emit({
+                "error": "continuous_run rule: --chosen must match ^through_step:(1[0-3]|[1-9])$"
+            }, 1)
+    if field == "engagement_mode":
+        if kind != "decision" or level != "B" or args.source != "user":
+            _emit({"error": "engagement_mode rule: requires kind=decision, level B, source=user"}, 1)
+        if args.chosen not in ENGAGEMENT_MODES:
+            _emit({"error": "engagement_mode rule: --chosen must be peer, guided, or fast"}, 1)
+    if kind == "objection_response":
+        if args.chosen not in {"rebut", "accept_limitation", "change"}:
+            _emit({"error": "objection_response chosen must be rebut, accept_limitation, or change"}, 1)
+        if args.step not in {6, 11}:
+            _emit({"error": "objection_response step must be 6 or 11"}, 1)
+        if not args.because:
+            _emit({"error": "objection_response requires at least one --because decision id"}, 1)
+        has_objection = any(part.strip() for part in (args.alternatives or "").split("|"))
+        if not has_objection or not (args.rationale or "").strip():
+            _emit({"error": "objection_response requires --alternatives and --rationale"}, 1)
+    if kind == "falsification_review":
+        if len(args.because) != 1:
+            _emit({"error": "falsification_review requires exactly one --because decision id"}, 1)
+        if args.chosen not in {"held", "triggered", "unclear"}:
+            _emit({"error": "falsification_review chosen must be held, triggered, or unclear"}, 1)
+        if not (args.rationale or "").strip():
+            _emit({"error": "falsification_review requires --rationale"}, 1)
+    if args.falsify is not None and kind != "decision":
+        _emit({"error": "--falsify is only valid for kind=decision"}, 1)
+    if args.falsify is not None and not args.falsify.strip():
+        _emit({"error": "--falsify must not be empty"}, 1)
+    if args.falsify_step is not None and args.falsify is None:
+        _emit({"error": "--falsify-step requires --falsify"}, 1)
+    if args.prior is not None and args.prior_skipped:
+        _emit({"error": "--prior and --prior-skipped cannot be used together"}, 1)
+    if args.prior_reason is not None and args.prior is None:
+        _emit({"error": "--prior-reason requires --prior"}, 1)
 
     path = _decisions_path(args.project_dir)
+    previous_records = _read_jsonl(path)
+    existing_by_id = {
+        record["id"]: record for record in previous_records
+        if isinstance(record.get("id"), str)
+    }
+    for reference in args.because:
+        if reference not in existing_by_id:
+            _emit({"error": "unknown_because", "decision_id": reference}, 1)
+    if kind == "falsification_review":
+        target = existing_by_id[args.because[0]]
+        falsification = target.get("falsification")
+        valid_falsification = (
+            isinstance(falsification, dict)
+            and isinstance(falsification.get("condition"), str)
+            and bool(falsification["condition"].strip())
+            and isinstance(falsification.get("check_at_step"), int)
+            and not isinstance(falsification.get("check_at_step"), bool)
+            and falsification.get("check_at_step") in {9, 10, 11}
+        )
+        if target.get("kind") != "decision" or not valid_falsification:
+            _emit({"error": "falsification_review because must name a decision with falsification"}, 1)
+    if kind == "objection_response":
+        if any(existing_by_id[reference].get("kind") != "decision" for reference in args.because):
+            _emit({"error": "objection_response because ids must name decisions"}, 1)
+    for reference in args.evidence:
+        if not EVIDENCE_RE.fullmatch(reference):
+            _emit({"error": "invalid_evidence"}, 1)
+
     decision_id = _next_decision_id(path)
 
     chosen, chosen_rules = _redact(args.chosen)
@@ -275,7 +578,42 @@ def cmd_record(args: argparse.Namespace) -> None:
         alternative_rules.extend(rules)
     rationale, rationale_rules = _redact(args.rationale or "")
     impact, impact_rules = _redact(args.impact or "")
-    rules = _merge_rules(chosen_rules, alternative_rules, rationale_rules, impact_rules)
+    prior_value: Any = None
+    prior_choice: Optional[str] = None
+    prior_rules: List[str] = []
+    if args.prior is not None:
+        prior_choice, prior_choice_rules = _redact(args.prior)
+        prior_reason, prior_reason_rules = _redact(args.prior_reason or "")
+        prior_value = {"choice": prior_choice, "reason": prior_reason}
+        prior_rules = _merge_rules(prior_choice_rules, prior_reason_rules)
+    elif args.prior_skipped:
+        prior_value = "skipped"
+    ai_recommendation: Optional[str] = None
+    ai_rules: List[str] = []
+    if args.ai_recommendation is not None:
+        ai_recommendation, ai_rules = _redact(args.ai_recommendation)
+    changed_after_reveal: Optional[bool] = None
+    if isinstance(prior_value, dict) and ai_recommendation is not None and prior_choice is not None:
+        changed_after_reveal = _normalized_choice(chosen) != _normalized_choice(prior_choice)
+
+    evidence: List[str] = []
+    evidence_rules: List[str] = []
+    for reference in args.evidence:
+        masked, rules_for_ref = _redact(reference)
+        evidence.append(masked)
+        evidence_rules.extend(rules_for_ref)
+    falsification: Optional[Dict[str, Any]] = None
+    falsify_rules: List[str] = []
+    if args.falsify is not None:
+        condition, falsify_rules = _redact(args.falsify)
+        falsification = {
+            "condition": condition,
+            "check_at_step": args.falsify_step if args.falsify_step is not None else 10,
+        }
+    rules = _merge_rules(
+        chosen_rules, alternative_rules, rationale_rules, impact_rules,
+        prior_rules, ai_rules, evidence_rules, falsify_rules,
+    )
 
     record: Dict[str, Any] = {
         "id": decision_id,
@@ -289,6 +627,13 @@ def cmd_record(args: argparse.Namespace) -> None:
         "impact": impact,
         "source": args.source,
         "artifact_ref": args.artifact_ref,
+        "question_ref": args.question_ref,
+        "because": list(args.because),
+        "evidence": evidence,
+        "prior": prior_value,
+        "ai_recommendation": ai_recommendation,
+        "changed_after_reveal": changed_after_reveal,
+        "falsification": falsification,
         "kind": kind,
     }
     if rules:
@@ -306,7 +651,28 @@ def cmd_record(args: argparse.Namespace) -> None:
             "kind": kind,
         },
     })
-    _emit(record, 0)
+    peers = _bundle_peers(previous_records, record)
+    warnings: List[Dict[str, Any]] = []
+    mode, _mode_id = effective_engagement(previous_records)
+    prior_missing = (
+        kind == "decision"
+        and prior_value is None
+        and (
+            (level == "C" and mode in {"peer", "guided"})
+            or (level == "B" and mode == "guided" and field in GUIDED_PRIOR_FIELDS)
+        )
+    )
+    if prior_missing:
+        warnings.append({"code": "prior_missing"})
+    if peers:
+        warnings.append({"code": "level_c_bundled", "with": peers})
+        all_ids = peers + [decision_id]
+        _append_jsonl(resolve_system_file(args.project_dir, "audit"), {
+            "timestamp": record["at"],
+            "event": "DECISION_BUNDLE_WARNED",
+            "details": {"decision_ids": all_ids, "step": args.step},
+        })
+    _emit({**record, "warnings": warnings}, 0)
 
 
 def cmd_list(args: argparse.Namespace) -> None:
@@ -317,6 +683,153 @@ def cmd_list(args: argparse.Namespace) -> None:
     if args.step is not None:
         records = [item for item in records if item.get("step") == args.step]
     _emit(records, 0)
+
+
+def cmd_transition(args: argparse.Namespace) -> None:
+    _require_project_dir(args.project_dir)
+    if args.from_step not in range(1, 14) or args.to_step not in range(1, 14):
+        _emit({"error": "--from and --to must be steps 1 through 13"}, 1)
+    path = _decisions_path(args.project_dir)
+    now = datetime.now(timezone.utc)
+    decision_id, through_step = _latest_continuous_run(_read_jsonl(path), now)
+    via = "continuous_run" if through_step is not None and through_step >= args.to_step else "question"
+    _append_jsonl(resolve_system_file(args.project_dir, "audit"), {
+        "timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event": "STEP_TRANSITION_CONFIRMED",
+        "step": args.to_step,
+        "details": {
+            "from_step": args.from_step,
+            "to_step": args.to_step,
+            "via": via,
+            "decision_id": decision_id if via == "continuous_run" else None,
+        },
+    })
+    _emit({"ok": True}, 0)
+
+
+def cmd_show(args: argparse.Namespace) -> None:
+    _require_project_dir(args.project_dir)
+    records = _read_jsonl(_decisions_path(args.project_dir))
+    if args.step is not None:
+        records = [record for record in records if record.get("step") == args.step]
+    ordered = _ordered_records(records)
+    if args.why:
+        latest = next((
+            record for record in reversed(ordered)
+            if record.get("kind") == "decision" and record.get("field") == args.why
+        ), None)
+        lines = _why_lines(latest, ordered, args.why)
+    else:
+        lines = [
+            "| id | step | level | field | chosen | source | at |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for record in ordered:
+            values = [
+                record.get("id"), record.get("step"), record.get("level"),
+                record.get("field"), record.get("chosen"), record.get("source"),
+                record.get("at"),
+            ]
+            lines.append("| " + " | ".join(_markdown_cell(value) for value in values) + " |")
+
+    objection_lines = _objection_lines(ordered)
+    if objection_lines:
+        lines.extend(["", "### Objections", "", *objection_lines])
+
+    audit = _read_jsonl(resolve_system_file(args.project_dir, "audit"))
+    bundle_lines: List[str] = []
+    for event in audit:
+        if event.get("event") != "DECISION_BUNDLE_WARNED":
+            continue
+        details = event.get("details") if isinstance(event.get("details"), dict) else {}
+        step = details.get("step")
+        if args.step is not None and step != args.step:
+            continue
+        decision_ids = details.get("decision_ids")
+        if not isinstance(decision_ids, list):
+            continue
+        safe_ids = [item for item in decision_ids if isinstance(item, str) and DECISION_ID_RE.fullmatch(item)]
+        if not safe_ids:
+            continue
+        step_label = f" (Step {_markdown_cell(step)})" if step is not None else ""
+        bundle_lines.append(f"- Level C bundle warning{step_label}: {', '.join(safe_ids)}")
+    if bundle_lines:
+        lines.extend(["", *bundle_lines])
+    print("\n".join(lines))
+
+
+def _why_lines(
+    latest: Optional[Dict[str, Any]], records: List[Dict[str, Any]], field: str,
+) -> List[str]:
+    if latest is None:
+        return ["No decision recorded for field: " + _markdown_cell(field)]
+    by_id = {
+        record["id"]: record for record in records
+        if isinstance(record.get("id"), str)
+    }
+    lines: List[str] = []
+    visited: set[str] = set()
+
+    def visit(record: Dict[str, Any], depth: int) -> None:
+        decision_id = record.get("id")
+        if not isinstance(decision_id, str) or decision_id in visited:
+            return
+        visited.add(decision_id)
+        field = record.get("field")
+        if not isinstance(field, str) or not field:
+            field = record.get("kind", "")
+        parts: List[str] = []
+        because = _because_ids(record)
+        if because:
+            parts.append("because " + ", ".join(_markdown_cell(ref) for ref in because))
+        evidence = record.get("evidence")
+        if isinstance(evidence, str):
+            evidence = [evidence]
+        if isinstance(evidence, list):
+            safe_evidence = [
+                _markdown_cell(ref) for ref in evidence if isinstance(ref, str)
+            ]
+            if safe_evidence:
+                parts.append("evidence " + ", ".join(safe_evidence))
+        suffix = f" ({'; '.join(parts)})" if parts else ""
+        line = (
+            f"{'  ' * depth}- {_markdown_cell(decision_id)} "
+            f"{_markdown_cell(field)} = {_markdown_cell(record.get('chosen'))}{suffix}"
+        )
+        lines.append(line)
+        for reference in because:
+            ancestor = by_id.get(reference)
+            if ancestor is not None:
+                visit(ancestor, depth + 1)
+
+    visit(latest, 0)
+    return lines
+
+
+def _objection_lines(records: List[Dict[str, Any]]) -> List[str]:
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for record in records:
+        if record.get("kind") != "objection_response":
+            continue
+        for target in _because_ids(record):
+            if DECISION_ID_RE.fullmatch(target):
+                grouped.setdefault(target, []).append(record)
+    lines: List[str] = []
+    for target, objections in grouped.items():
+        lines.append(f"#### {_markdown_cell(target)}")
+        for record in objections:
+            objection = record.get("alternatives")
+            if isinstance(objection, list):
+                objection_text = "; ".join(
+                    _markdown_cell(item) for item in objection if isinstance(item, str)
+                )
+            else:
+                objection_text = _markdown_cell(objection)
+            lines.append(
+                f"- {_markdown_cell(record.get('chosen'))}: {objection_text} — "
+                f"{_markdown_cell(record.get('rationale'))}"
+            )
+    return lines
 
 
 def _last_pre_t0_chosen(records: List[Dict[str, Any]], field: Any, t0: datetime) -> Optional[str]:
@@ -344,8 +857,11 @@ def _post_hoc_ids(records: List[Dict[str, Any]], t0: datetime) -> List[str]:
     knowledge_check records never count.
     """
     by_field: Dict[str, List[Dict[str, Any]]] = {}
+    triggered_reviews = _triggered_review_ids(records)
     for record in records:
         if record.get("kind") != "decision":
+            continue
+        if _is_triggered_precommit(record, triggered_reviews):
             continue
         field = record.get("field")
         if field not in POST_HOC_FIELDS:
@@ -374,8 +890,11 @@ def _post_hoc_ids(records: List[Dict[str, Any]], t0: datetime) -> List[str]:
 
 def _scientific_decision_records(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     scientific: List[Dict[str, Any]] = []
+    triggered_reviews = _triggered_review_ids(records)
     for record in records:
         if record.get("kind") != "decision":
+            continue
+        if _is_triggered_precommit(record, triggered_reviews):
             continue
         field = record.get("field")
         if field in COSMETIC_FIELDS:
@@ -390,6 +909,7 @@ def cmd_check(args: argparse.Namespace) -> None:
     state = _load_state(args.project_dir)
     records = _read_jsonl(_decisions_path(args.project_dir))
     scientific = _scientific_decision_records(records)
+    falsification_due = _falsification_due(records, state)
     t0, t0_reason = _resolve_t0(state, args.project_dir)
     if t0 is None:
         if t0_reason == "t0_unknown" and scientific:
@@ -399,8 +919,9 @@ def cmd_check(args: argparse.Namespace) -> None:
                 "reason": "t0_unknown",
                 "note": T0_UNKNOWN_NOTE,
                 "decisions": ids,
+                "falsification_due": falsification_due,
             }, 2)
-        _emit({"ok": True}, 0)
+        _emit({"ok": True, "falsification_due": falsification_due}, 0)
     missing_at = [
         item for item in scientific
         if _parse_iso(item.get("at")) is None
@@ -412,10 +933,11 @@ def cmd_check(args: argparse.Namespace) -> None:
             "reason": "decision_time_unknown",
             "note": DECISION_TIME_UNKNOWN_NOTE,
             "decisions": ids,
+            "falsification_due": falsification_due,
         }, 2)
     ids = _post_hoc_ids(records, t0)
     if not ids:
-        _emit({"ok": True}, 0)
+        _emit({"ok": True, "falsification_due": falsification_due}, 0)
     _emit({
         "ok": False,
         "blocker": {
@@ -425,6 +947,7 @@ def cmd_check(args: argparse.Namespace) -> None:
             "meanwhile": "탐색적 분석과 민감도 분석은 따로 정리할 수 있습니다",
         },
         "decisions": ids,
+        "falsification_due": falsification_due,
     }, 2)
 
 
@@ -434,7 +957,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     record = sub.add_parser("record")
     record.add_argument("--project-dir", required=True)
-    record.add_argument("--step", required=True, type=int)
+    record.add_argument("--step", type=int)
     record.add_argument("--level", choices=LEVELS)
     record.add_argument("--field")
     record.add_argument("--chosen", required=True)
@@ -443,6 +966,15 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("--impact", default="")
     record.add_argument("--source", required=True, choices=SOURCES)
     record.add_argument("--artifact-ref", dest="artifact_ref", default=None)
+    record.add_argument("--question-ref", dest="question_ref", default=None)
+    record.add_argument("--because", action="append", default=[])
+    record.add_argument("--evidence", action="append", default=[])
+    record.add_argument("--prior")
+    record.add_argument("--prior-reason")
+    record.add_argument("--prior-skipped", action="store_true")
+    record.add_argument("--ai-recommendation")
+    record.add_argument("--falsify")
+    record.add_argument("--falsify-step", type=int, choices=(9, 10, 11))
     record.add_argument("--kind", choices=KINDS, default="decision")
 
     listing = sub.add_parser("list")
@@ -452,6 +984,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check")
     check.add_argument("--project-dir", required=True)
+
+    transition = sub.add_parser("transition")
+    transition.add_argument("--project-dir", required=True)
+    transition.add_argument("--from", dest="from_step", required=True, type=int)
+    transition.add_argument("--to", dest="to_step", required=True, type=int)
+
+    show = sub.add_parser("show")
+    show.add_argument("--project-dir", required=True)
+    show.add_argument("--step", type=int)
+    show.add_argument("--why", metavar="FIELD")
+
+    stale = sub.add_parser("stale")
+    stale.add_argument("--project-dir", required=True)
+
+    mode = sub.add_parser("mode")
+    mode.add_argument("--project-dir", required=True)
     return parser
 
 
@@ -463,6 +1011,16 @@ def main(argv: Optional[List[str]] = None) -> None:
         cmd_list(args)
     elif args.command == "check":
         cmd_check(args)
+    elif args.command == "transition":
+        cmd_transition(args)
+    elif args.command == "show":
+        cmd_show(args)
+    elif args.command == "stale":
+        _emit({"needs_reconfirm": find_stale_decisions(read_decisions(args.project_dir))}, 0)
+    elif args.command == "mode":
+        _require_project_dir(args.project_dir)
+        engagement_mode, decision_id = effective_engagement(read_decisions(args.project_dir))
+        _emit({"engagement_mode": engagement_mode, "decision_id": decision_id}, 0)
     else:  # pragma: no cover - argparse enforces choices
         _emit({"error": f"unknown command {args.command}"}, 1)
 

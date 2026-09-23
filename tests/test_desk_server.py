@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import builtins
 import http.client
 import json
 import socket
@@ -156,6 +157,47 @@ def test_probe_headless_ssh_signal(tmp_path, scripts_dir):
     verdict = json.loads(out.stdout)
     assert verdict["likely_headless"] is True
     assert any(s.startswith("env:SSH") for s in verdict["signals"])
+
+
+def test_probe_headless_appends_audit_when_project_dir_is_given(tmp_path, scripts_dir):
+    project = tmp_path / "research"
+    system = project / ".system"
+    system.mkdir(parents=True)
+    audit_path = system / "audit.jsonl"
+    audit_path.write_text('{"event":"prior"}\n', encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, str(scripts_dir / "desk_server.py"), "--probe-headless",
+         "--project-dir", str(project)],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 0
+    verdict = json.loads(out.stdout)
+    assert set(verdict) == {"likely_headless", "signals"}
+    events = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+    assert events[0] == {"event": "prior"}
+    assert events[1]["event"] == "DESK_PROBED"
+    assert events[1]["details"] == {"likely_headless": verdict["likely_headless"]}
+
+
+def test_probe_audit_failure_does_not_fail_probe(tmp_path, monkeypatch, capsys):
+    project = tmp_path / "research"
+    (project / ".system").mkdir(parents=True)
+    audit_path = project / ".system" / "audit.jsonl"
+    real_open = builtins.open
+
+    def fail_audit_open(path, *args, **kwargs):
+        if str(path) == str(audit_path):
+            raise OSError("read only")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fail_audit_open)
+    monkeypatch.setattr(sys, "argv", ["desk_server.py", "--probe-headless", "--project-dir", str(project)])
+    with pytest.raises(SystemExit) as exit_info:
+        desk_server.main()
+    assert exit_info.value.code == 0
+    output = capsys.readouterr()
+    assert set(json.loads(output.out)) == {"likely_headless", "signals"}
+    assert "audit append failed" in output.err
 
 
 def test_headless_rules_per_platform(monkeypatch):
