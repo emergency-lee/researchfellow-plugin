@@ -34,6 +34,7 @@ ALLOWED_PLAN_KEYS = frozenset({
     "engine", "model_engine", "analysis_engine",
     "notes", "title", "version", "description",
     "id_var", "cluster_var",
+    "outcome", "group", "group_labels", "strata", "standard",
 })
 
 ALLOWED_ESTIMAND_KEYS = frozenset({
@@ -51,7 +52,7 @@ UNSAFE_ALWAYS = frozenset({
 PYTHON_FORBIDDEN_EXEC = frozenset({
     "bootstrap_reps", "bootstrap", "seed", "truncate", "truncation", "ps_truncate",
     "mice", "imputation", "family", "link", "offset", "cluster_robust",
-    "time_varying", "random_effects", "strata", "matching_caliper",
+    "time_varying", "random_effects", "matching_caliper",
     "weights", "weight_var", "uncertainty", "weighting", "test_mode", "variance",
     "options",
 })
@@ -78,7 +79,11 @@ EXECUTION_OPTION_NAMES = UNSAFE_ALWAYS | PYTHON_FORBIDDEN_EXEC
 
 PYTHON_METHODS = frozenset({
     "logistic", "cox_ph", "poisson_robust", "linear", "aggregate",
-    "gee_logistic",
+    "gee_logistic", "proportion_difference", "direct_standardization",
+    "kitagawa_decomposition",
+})
+DESCRIPTIVE_METHODS = frozenset({
+    "proportion_difference", "direct_standardization", "kitagawa_decomposition",
 })
 PYTHON_CONFOUNDING = frozenset({"none", "multivariable"})
 PYTHON_MISSING = frozenset({"error", "complete_case"})
@@ -312,13 +317,13 @@ def normalize_engine(plan: Mapping[str, Any]) -> Optional[str]:
     if len(values) != 1:
         raise AnalysisContractError("conflicting model engine fields")
     engine = values.pop()
-    if engine not in ENGINES:
+    if engine not in ENGINES and engine != "external":
         raise AnalysisContractError("unknown analysis engine")
     return engine
 
 
 def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[str, Any]:
-    """Strict structural validation. purpose=emit allows combinations Python cannot run."""
+    """Strict structural validation. External plans are structurally accepted only for registration."""
     if not isinstance(plan, Mapping):
         raise AnalysisContractError("analysis plan must be a JSON object")
     for key in UNSAFE_ALWAYS:
@@ -326,6 +331,11 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
             raise AnalysisContractError("unsupported execution option")
 
     engine = normalize_engine(plan)
+    if engine == "external" and purpose != "register":
+        raise AnalysisContractError(
+            "external analyses are not executed by analysis_runner.py; "
+            "use external_analysis.py register"
+        )
     estimand = plan.get("estimand") or {}
     if estimand is None:
         estimand = {}
@@ -337,6 +347,31 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
     method = plan.get("primary_method")
     if method is not None and not isinstance(method, str):
         raise AnalysisContractError("primary_method is invalid")
+
+    if engine == "external":
+        _reject_unknown_keys(plan, ALLOWED_PLAN_KEYS | frozenset({"external", "primary_cell"}), "plan")
+        if not isinstance(plan.get("external"), Mapping):
+            raise AnalysisContractError("external registration metadata is required")
+        primary_cell = plan.get("primary_cell")
+        if not isinstance(primary_cell, str) or not primary_cell.strip():
+            raise AnalysisContractError("primary_cell is required for external registration")
+        return {
+            "primary_method": method,
+            "confounding_strategy": "none",
+            "covariates": [],
+            "missing_data": "error",
+            "estimand": {
+                "exposure_var": "exposed", "outcome_var": "event", "time_var": "time",
+                "measure": None, "target": None, "population": None,
+                "comparator": None, "strata_var": None,
+            },
+            "engine": "external",
+            "external": dict(plan["external"]),
+            "primary_cell": primary_cell.strip(),
+        }
+
+    if method in DESCRIPTIVE_METHODS and engine not in (None, "python"):
+        raise AnalysisContractError("descriptive estimators are supported only by the Python engine")
 
     if engine == "r":
         top_keys, est_keys, unc_keys, wgt_keys = _b_keysets()
@@ -360,6 +395,15 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
             if forbidden in plan:
                 raise AnalysisContractError("unsupported execution option")
     else:
+        if method in DESCRIPTIVE_METHODS:
+            if any(key in plan and plan.get(key) not in (None, {}, []) for key in ("weights", "weight_var", "weighting")):
+                raise AnalysisContractError("descriptive estimators do not support analytic weights")
+            if any(key in plan and plan.get(key) not in (None, {}, []) for key in ("imputation", "mice")):
+                raise AnalysisContractError("descriptive estimators do not support imputation")
+            if "clusters" in plan:
+                raise AnalysisContractError("descriptive estimators do not support clusters")
+        elif any(key in plan and plan.get(key) not in (None, {}, []) for key in ("outcome", "group", "group_labels", "strata", "standard")):
+            raise AnalysisContractError("descriptive plan fields require a descriptive primary_method")
         _reject_unknown_keys(plan, ALLOWED_PLAN_KEYS, "plan")
         python_estimand_keys = GEE_ESTIMAND_KEYS if method == "gee_logistic" else ALLOWED_ESTIMAND_KEYS
         _reject_unknown_keys(estimand, python_estimand_keys, "estimand")
@@ -425,6 +469,13 @@ def validate_plan(plan: Mapping[str, Any], *, purpose: str = "execute") -> Dict[
         "variance": plan.get("variance"),
     }
 
+    if method in DESCRIPTIVE_METHODS:
+        spec["outcome"] = plan.get("outcome")
+        spec["group"] = plan.get("group")
+        spec["group_labels"] = plan.get("group_labels")
+        spec["strata"] = plan.get("strata")
+        spec["standard"] = plan.get("standard")
+
     if purpose == "execute":
         _validate_executable(spec, plan)
     return spec
@@ -468,6 +519,11 @@ def _validate_executable(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
     if engine not in (None, "python"):
         raise AnalysisContractError("unknown analysis engine")
 
+    if method in DESCRIPTIVE_METHODS:
+        _validate_descriptive_plan(spec, plan)
+        spec["engine"] = "python"
+        return
+
     if method not in PYTHON_METHODS:
         raise AnalysisContractError("unsupported primary_method for the Python engine")
     if strategy not in PYTHON_CONFOUNDING:
@@ -479,6 +535,60 @@ def _validate_executable(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
     spec["engine"] = "python"
     if method == "gee_logistic":
         _validate_gee_executable(spec, plan)
+
+
+def _validate_descriptive_plan(spec: Dict[str, Any], plan: Mapping[str, Any]) -> None:
+    """Reject unsupported adjustments explicitly and validate descriptive inputs."""
+    if spec.get("covariates"):
+        raise AnalysisContractError("descriptive estimators do not support covariates")
+    if spec.get("confounding_strategy") not in (None, "none"):
+        raise AnalysisContractError("descriptive estimators do not support covariate adjustment")
+    if plan.get("cluster_var") not in (None, "", False) or plan.get("id_var") not in (None, "", False) or "clusters" in plan:
+        raise AnalysisContractError("descriptive estimators do not support clusters")
+    outcome = spec.get("outcome")
+    group = spec.get("group")
+    if not isinstance(outcome, str) or not outcome.strip():
+        raise AnalysisContractError("descriptive estimators require an outcome column")
+    if not isinstance(group, str) or not group.strip():
+        raise AnalysisContractError("descriptive estimators require a group column")
+    spec["outcome"] = outcome.strip()
+    spec["group"] = group.strip()
+
+    if spec["primary_method"] == "direct_standardization":
+        strata = _as_str_list(plan.get("strata"), "strata")
+        if not strata:
+            raise AnalysisContractError("direct_standardization requires strata columns")
+        standard = plan.get("standard")
+        if standard != "pooled" and not isinstance(standard, Mapping):
+            raise AnalysisContractError("standard must be 'pooled' or an object with weights")
+        if isinstance(standard, Mapping) and set(standard) != {"weights"}:
+            raise AnalysisContractError("standard must contain only weights")
+        if isinstance(standard, Mapping) and not isinstance(standard.get("weights"), Mapping):
+            raise AnalysisContractError("standard.weights must be an object")
+        if len(set(strata)) != len(strata) or outcome in strata or group in strata:
+            raise AnalysisContractError("strata columns must be unique and distinct from outcome and group")
+        spec["strata"] = strata
+        spec["standard"] = dict(standard) if isinstance(standard, Mapping) else standard
+    elif spec["primary_method"] == "kitagawa_decomposition":
+        strata = _as_str_list(plan.get("strata"), "strata")
+        if not strata:
+            raise AnalysisContractError("kitagawa_decomposition requires strata columns")
+        if len(set(strata)) != len(strata) or outcome in strata or group in strata:
+            raise AnalysisContractError("strata columns must be unique and distinct from outcome and group")
+        spec["strata"] = strata
+        if "standard" in plan:
+            raise AnalysisContractError("standard is only supported by direct_standardization")
+    else:
+        if "strata" in plan or "standard" in plan:
+            raise AnalysisContractError("strata and standard are not used by proportion_difference")
+
+    labels = plan.get("group_labels")
+    if labels is not None and not (
+        isinstance(labels, Mapping) and all(isinstance(k, str) and isinstance(v, str) for k, v in labels.items())
+        or isinstance(labels, list) and len(labels) == 2 and all(isinstance(v, str) for v in labels)
+    ):
+        raise AnalysisContractError("group_labels must be a two-label mapping or list")
+    spec["group_labels"] = dict(labels) if isinstance(labels, Mapping) else list(labels) if isinstance(labels, list) else None
 
 
 def _apply_r_validated_estimand(spec: Dict[str, Any], cfg: Any) -> None:
@@ -1119,6 +1229,8 @@ def _code_sha256(engine: str = "python") -> str:
         os.path.join(here, "cohort_profile.py"),
         os.path.join(here, "gee_backend.py"),
     ]
+    if engine == "python_descriptive":
+        paths.append(os.path.join(here, "descriptive.py"))
     if engine == "r":
         backend = _import_r_backend()
         backend_file = getattr(backend, "__file__", None) if backend is not None else None
@@ -1140,15 +1252,21 @@ def make_result_cells(fit: Mapping[str, Any], sample_sizes: Mapping[str, Any], m
     """n_total is original input rows. n_analyzed / n_excluded are explicit."""
     unit = measure
     estimate = require_finite(fit["estimate"], "primary_estimate")
-    lo = require_finite(fit["ci_lower"], "primary_ci_lower")
-    hi = require_finite(fit["ci_upper"], "primary_ci_upper")
     n_original = int(sample_sizes.get("n_original") or 0)
-    cells: Dict[str, Any] = {
-        "primary_estimate": cell(estimate, unit, "primary_estimate"),
-        "primary_ci_lower": cell(lo, unit, "primary_ci_lower"),
-        "primary_ci_upper": cell(hi, unit, "primary_ci_upper"),
-        "n_total": {"value": require_finite(n_original, "n_total"), "unit": "rows", "label": "original input rows"},
-    }
+    if fit.get("ci_available") is False:
+        cells: Dict[str, Any] = {
+            "primary_estimate": cell(estimate, unit, "primary_estimate"),
+            "n_total": {"value": require_finite(n_original, "n_total"), "unit": "rows", "label": "original input rows"},
+        }
+    else:
+        lo = require_finite(fit["ci_lower"], "primary_ci_lower")
+        hi = require_finite(fit["ci_upper"], "primary_ci_upper")
+        cells = {
+            "primary_estimate": cell(estimate, unit, "primary_estimate"),
+            "primary_ci_lower": cell(lo, unit, "primary_ci_lower"),
+            "primary_ci_upper": cell(hi, unit, "primary_ci_upper"),
+            "n_total": {"value": require_finite(n_original, "n_total"), "unit": "rows", "label": "original input rows"},
+        }
     n_analyzed = sample_sizes.get("n_analyzed")
     if n_analyzed is not None:
         cells["n_analyzed"] = {
@@ -1178,6 +1296,7 @@ def build_envelope(
     data_path: Optional[str],
     plan_path: Optional[str],
     watermark: Optional[str] = None,
+    result_cells: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     measure = fit.get("effect_measure") or spec["estimand"].get("measure") or _DEFAULT_MEASURE.get(spec["primary_method"], "OR")
     fit_key = _METHOD_FIT_KEY.get(spec["primary_method"], spec["primary_method"])
@@ -1195,7 +1314,10 @@ def build_envelope(
         "run_id": uuid.uuid4().hex,
         "data_sha256": sha256_file(data_path) if data_path and os.path.isfile(data_path) else None,
         "plan_sha256": sha256_file(plan_path) if plan_path and os.path.isfile(plan_path) else sha256_text(canonical_dumps(dict(spec))),
-        "code_sha256": _code_sha256(spec.get("engine") or "python"),
+        "code_sha256": _code_sha256(
+            "python_descriptive" if spec.get("primary_method") in DESCRIPTIVE_METHODS
+            else spec.get("engine") or "python"
+        ),
         "software": _software(spec.get("engine") or "python"),
         "data_source_mode": source,
         "scientific_validation": "not_claimed",
@@ -1212,13 +1334,26 @@ def build_envelope(
     if plan_path:
         provenance["plan_path"] = os.path.abspath(os.path.normpath(plan_path))
 
+    fit_for_envelope = {key: value for key, value in fit.items() if not key.startswith("_")}
+    cells = dict(result_cells) if result_cells is not None else make_result_cells(fit, sizes_for_cells, measure)
+    if result_cells is not None:
+        for key, value, label in (
+            ("n_total", n_original, "original input rows"),
+            ("n_analyzed", n_analyzed, "analyzed rows"),
+            ("n_excluded", n_excluded, "excluded rows"),
+        ):
+            if value is not None:
+                cells.setdefault(key, {
+                    "value": require_finite(int(value), key), "unit": "rows", "label": label,
+                })
+
     result: Dict[str, Any] = {
         "source": source,
         "sap_version": sap_version,
         "analyzed_at": datetime.now(timezone.utc).isoformat(),
         "table1": dict(counts),
         "model_summary": dict(effects),
-        "model_fits": {fit_key: dict(fit)},
+        "model_fits": {fit_key: fit_for_envelope},
         "analysis_spec": {
             "primary_method": spec["primary_method"],
             "confounding_strategy": spec["confounding_strategy"],
@@ -1236,12 +1371,27 @@ def build_envelope(
         },
         "execution_status": "complete",
         "provenance": provenance,
-        "result_cells": make_result_cells(fit, sizes_for_cells, measure),
+        "result_cells": cells,
     }
+    if fit.get("not_estimable"):
+        result["not_estimable"] = dict(fit["not_estimable"])
+    if fit.get("ci_available") is False and fit.get("ci_reason"):
+        result["ci_available"] = False
+        result["ci_reason"] = fit["ci_reason"]
     if spec.get("cluster_var"):
         result["analysis_spec"]["cluster_var"] = spec["cluster_var"]
     if spec.get("id_var"):
         result["analysis_spec"]["id_var"] = spec["id_var"]
+    if spec.get("primary_method") in DESCRIPTIVE_METHODS:
+        result["analysis_spec"].update({
+            "outcome": spec.get("outcome"),
+            "group": spec.get("group"),
+            "group_labels": spec.get("group_labels"),
+        })
+        if spec.get("strata"):
+            result["analysis_spec"]["strata"] = list(spec["strata"])
+        if spec.get("standard") is not None:
+            result["analysis_spec"]["standard"] = spec["standard"]
     if watermark:
         result["watermark"] = watermark
     return attach_results_sha256(jsonable(result))
@@ -1301,6 +1451,25 @@ def execute_python(
 ) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, int]]:
     method = spec["primary_method"]
     covariates = list(spec.get("covariates") or [])
+    if method in DESCRIPTIVE_METHODS:
+        if individual_df is None:
+            raise AnalysisContractError("descriptive estimators require individual-level CSV data")
+        try:
+            import descriptive as descriptive_engine
+        except ImportError as exc:
+            raise AnalysisContractError("descriptive estimators are unavailable") from exc
+        outcome = descriptive_engine.estimate(
+            individual_df,
+            method=method,
+            outcome=spec["outcome"],
+            group=spec["group"],
+            group_labels=spec.get("group_labels"),
+            strata=spec.get("strata") or [],
+            standard=spec.get("standard"),
+            missing_data=spec.get("missing_data") or "error",
+        )
+        spec["route"] = method
+        return outcome["fit"], outcome["counts"], outcome["sample_sizes"]
     if method == "gee_logistic":
         if individual_df is None:
             raise AnalysisContractError("gee_logistic requires individual-level records")
@@ -1583,7 +1752,14 @@ def execute_analysis(
         effects_fn=effects_fn,
         aggregate_fn=aggregate_fn,
     )
-    if spec.get("primary_method") == "linear":
+    custom_result_cells = fit.get("_result_cells")
+    if spec.get("primary_method") in DESCRIPTIVE_METHODS:
+        effects = {
+            "descriptive_method": spec["primary_method"],
+            "outcome": spec.get("outcome"),
+            "group": spec.get("group"),
+        }
+    elif spec.get("primary_method") == "linear":
         effects = {"outcome_type": "continuous", "binary_event_effects": "omitted"}
     else:
         effects = effects_fn(clean_counts)
@@ -1598,4 +1774,5 @@ def execute_analysis(
         data_path=data_path,
         plan_path=plan_path,
         watermark=watermark,
+        result_cells=custom_result_cells,
     )
