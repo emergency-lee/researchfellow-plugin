@@ -342,10 +342,21 @@ balance_smd <- function(dat, a, x, w) {
   )
 }
 
-gcomp_point <- function(dat, y, a, x, measure) {
+gcomp_point <- function(dat, y, a, x, measure, target) {
   fit <- fit_outcome(dat, y, a, x)
-  p1 <- predict_a(fit, dat, a, 1)
-  p0 <- predict_a(fit, dat, a, 0)
+  target_rows <- switch(
+    target,
+    ATE = rep(TRUE, nrow(dat)),
+    ATT = dat[[a]] == 1,
+    ATC = dat[[a]] == 0,
+    failed("unsupported_target")
+  )
+  target_dat <- dat[target_rows, , drop = FALSE]
+  if (nrow(target_dat) < 1) {
+    failed("empty_target_subset")
+  }
+  p1 <- predict_a(fit, target_dat, a, 1)
+  p0 <- predict_a(fit, target_dat, a, 0)
   r1 <- finite_or_fail(mean(p1))
   r0 <- finite_or_fail(mean(p0))
   list(
@@ -1318,7 +1329,7 @@ point_only <- function(dat, cfg) {
   strategy <- cfg$strategy
   measure <- cfg$measure
   if (identical(strategy, "gcomp")) {
-    return(gcomp_point(dat, y, a, x, measure))
+    return(gcomp_point(dat, y, a, x, measure, cfg$target))
   }
   if (identical(strategy, "iptw")) {
     return(iptw_point(dat, y, a, x, measure, cfg$stabilized))
@@ -1487,9 +1498,25 @@ check_and_prepare <- function(dat, cfg) {
   if (length(unique(yv)) < 2) {
     failed("outcome_no_variation")
   }
+  categorical_levels <- list()
   for (nm in x) {
     v <- dat[[nm]]
-    if (!is_numeric_cov(v) || any(!is.finite(v))) {
+    if (nm %in% cfg$categorical_covariates) {
+      values <- as.character(v)
+      levs <- sort(unique(values), method = "radix")
+      if (length(levs) > 20) {
+        failed("too_many_levels")
+      }
+      if (length(levs) < 1) {
+        failed("covariate_all_missing")
+      }
+      counts <- table(values)
+      most_frequent <- names(counts)[counts == max(counts)]
+      reference <- sort(most_frequent, method = "radix")[[1]]
+      dat[[nm]] <- factor(values, levels = levs)
+      dat[[nm]] <- stats::relevel(dat[[nm]], ref = reference)
+      categorical_levels[[nm]] <- list(levels = as.list(levs), reference = reference)
+    } else if (!is_numeric_cov(v) || any(!is.finite(v))) {
       failed("non_numeric_covariate")
     }
   }
@@ -1502,7 +1529,8 @@ check_and_prepare <- function(dat, cfg) {
     n_exposed = as.integer(sum(av == 1)),
     n_unexposed = as.integer(sum(av == 0)),
     events_exposed = as.integer(sum(av == 1 & yv == 1)),
-    events_unexposed = as.integer(sum(av == 0 & yv == 1))
+    events_unexposed = as.integer(sum(av == 0 & yv == 1)),
+    categorical_levels = categorical_levels
   )
 }
 
@@ -1755,6 +1783,9 @@ analyze <- function(cfg, dat) {
   if (!is.null(pt$balance)) {
     diagnostics$balance <- pt$balance
   }
+  if (length(prep$categorical_levels) > 0) {
+    diagnostics$categorical_levels <- prep$categorical_levels
+  }
   if (!is.null(pt$ps_min)) {
     diagnostics$positivity <- list(
       ps_min = jsonlite::unbox(pt$ps_min),
@@ -1811,6 +1842,7 @@ normalize_cfg <- function(raw) {
   exposure <- require_ident(scalar_chr(raw$exposure_var, "exposed"), "invalid_identifier")
   outcome <- require_ident(scalar_chr(raw$outcome_var, "event"), "invalid_identifier")
   covs <- as_chr(raw$covariates)
+  categorical_covariates <- as_chr(raw$categorical_covariates)
   for (nm in covs) {
     require_ident(nm, "invalid_identifier")
   }
@@ -1821,6 +1853,18 @@ normalize_cfg <- function(raw) {
     failed("overlapping_roles")
   }
   strategy <- scalar_chr(raw$strategy)
+  for (nm in categorical_covariates) {
+    require_ident(nm, "invalid_identifier")
+  }
+  if (anyDuplicated(categorical_covariates)) {
+    failed("duplicate_categorical_covariates")
+  }
+  if (!all(categorical_covariates %in% covs)) {
+    failed("categorical_covariates_not_in_covariates")
+  }
+  if (length(categorical_covariates) > 0 && !identical(strategy, "gcomp")) {
+    failed("categorical_covariates_only_for_gcomp")
+  }
   measure <- scalar_chr(raw$measure)
   missing_data <- scalar_chr(raw$missing_data, "error")
   target <- scalar_chr(raw$target, "ATE")
@@ -1839,6 +1883,7 @@ normalize_cfg <- function(raw) {
     exposure_var = exposure,
     outcome_var = outcome,
     covariates = covs,
+    categorical_covariates = categorical_covariates,
     strategy = strategy,
     measure = measure,
     missing_data = missing_data,
