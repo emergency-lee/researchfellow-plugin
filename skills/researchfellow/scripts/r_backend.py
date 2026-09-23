@@ -103,6 +103,7 @@ ALLOWED_TOP_KEYS = {
     "primary_method",
     "confounding_strategy",
     "covariates",
+    "categorical_covariates",
     "missing_data",
     "estimand",
     "sensitivity",
@@ -159,6 +160,14 @@ SUPPORTED_MATRIX: Tuple[Dict[str, str], ...] = (
     {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "error", "measure": "RR", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RD", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RR", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "error", "measure": "RD", "target": "ATT", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "error", "measure": "RR", "target": "ATT", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RD", "target": "ATT", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RR", "target": "ATT", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "error", "measure": "RD", "target": "ATC", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "error", "measure": "RR", "target": "ATC", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RD", "target": "ATC", "uncertainty": "bootstrap_iid_refit_nuisance"},
+    {"primary_method": "logistic", "confounding_strategy": "gcomp", "missing_data": "complete_case", "measure": "RR", "target": "ATC", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "iptw", "missing_data": "error", "measure": "RD", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "iptw", "missing_data": "error", "measure": "RR", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
     {"primary_method": "logistic", "confounding_strategy": "iptw", "missing_data": "complete_case", "measure": "RD", "target": "ATE", "uncertainty": "bootstrap_iid_refit_nuisance"},
@@ -355,6 +364,23 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
     if len(set(covariates)) != len(covariates):
         raise UnsupportedRAnalysis("duplicate_covariates")
 
+    categorical_present = "categorical_covariates" in plan
+    categorical_covariates = plan.get("categorical_covariates", [])
+    if categorical_covariates is None:
+        categorical_covariates = []
+    if not isinstance(categorical_covariates, list) or not all(
+        isinstance(c, str) for c in categorical_covariates
+    ):
+        raise UnsupportedRAnalysis("invalid_categorical_covariates")
+    if any(not _is_ident(c) for c in categorical_covariates):
+        raise UnsupportedRAnalysis("invalid_identifier")
+    if len(set(categorical_covariates)) != len(categorical_covariates):
+        raise UnsupportedRAnalysis("duplicate_categorical_covariates")
+    if not set(categorical_covariates).issubset(covariates):
+        raise UnsupportedRAnalysis("categorical_covariates_not_in_covariates")
+    if categorical_present and strategy != "gcomp":
+        raise UnsupportedRAnalysis("categorical_covariates_only_for_gcomp")
+
     if strategy == "ps_match" or strategy == "matching":
         raise UnsupportedRAnalysis("unsupported_matching")
 
@@ -450,6 +476,13 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
                 target = "overlap"
             elif requested_target == "ATE":
                 raise UnsupportedRAnalysis("overlap_is_not_ate")
+            else:
+                raise UnsupportedRAnalysis("unsupported_target")
+        elif strategy == "gcomp":
+            if requested_target in (None, "", "ATE"):
+                target = "ATE"
+            elif requested_target in {"ATT", "ATC"}:
+                target = requested_target
             else:
                 raise UnsupportedRAnalysis("unsupported_target")
         else:
@@ -562,6 +595,7 @@ def validate_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
         "exposure_var": exposure,
         "outcome_var": outcome,
         "covariates": covariates,
+        "categorical_covariates": categorical_covariates,
         "strategy": strategy,
         "measure": measure,
         "missing_data": missing_data,
