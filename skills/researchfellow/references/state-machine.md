@@ -31,7 +31,27 @@ Top-level fields: `schema_version` (=3), `project_id` (uuid4, telemetry attribut
 only), `project_name`, `research_card` (nullable; PICO 확정·변경 시 갱신, FR-I2),
 `created_at`, `entry_point`, `execution_mode`
 (`planning` | `real_data`), `focus_step`, `next_action`, `steps`, `artifacts`, `gates`,
-`rehearsal`, `blockers`. See `templates/project-init.json` for the empty initializer.
+`rehearsal`, `blockers`, `data_class`, `data_provenance`. See `templates/project-init.json`
+for the empty initializer.
+
+### Data class (0.8.0)
+
+Which data the regular Steps 9–13 run on. Asked individually at Intake (P4), never guessed.
+Exact rules: `docs/contract-0.8.0.md` K1–K3 (plugin root).
+
+| `data_class` | Meaning | Steps 9–13 | Manuscript |
+|---|---|---|---|
+| `null` | not declared (legacy) | judged as `real` | as `real` |
+| `real` | real clinical data, may contain PHI | regular folders, hard gates | 계명 1 applies |
+| `supplied_synthetic` | synthetic/public/published de-identified data the researcher brought | regular folders, hard gates, outputs watermarked | allowed, title and captions carry `SYNTHETIC/PUBLIC DATA — provenance: …` |
+| `generated_fake` | the skill generated it | **never in the main state** — rehearsal tree only | practice copy in `rehearsal/` only |
+
+`data_provenance` = `{source_description, source_path?, sha256?, attested_at, attested_by:"user"}`,
+required once any hard gate is approved under a non-null `data_class`. The hard gates keep
+their meaning of individual confirmation; what they confirm is that the data source was
+identified and recorded (provenance attested) plus each gate's own condition. Each approved
+hard gate records the `data_class` it was approved under; a mismatch or missing provenance
+makes `can-enter`/`gate-check` treat the gate as not approved (`gate_problems`).
 
 **Outside the DAG (never registered as artifacts, never a `[req]`/gate input):**
 `research/.system/compliance-checklist.json` (self-attested only — no deterministic
@@ -281,6 +301,8 @@ Real-data hard gates in v1 are keys `4`, `5`, `9`.
 5. Gate approval is **immutable** — re-review creates a new entry, never edits in place.
 6. `audit.jsonl` is **append-only**, never modified.
 7. Synthetic / imported-unverified results **never** enter a real manuscript's Results/Conclusions.
+   A `supplied_synthetic` project's manuscript is itself a watermarked synthetic-data paper;
+   generated fake data still never leaves `rehearsal/`.
    Complete watermarked practice writing remains outside the DAG in `rehearsal/`.
 
 ## Audit events (FR-W9)
@@ -296,18 +318,35 @@ New (v2): `ENTRY_POINT`, `ARTIFACT_IMPORTED`, `ARTIFACT_REVERSE_FILLED`,
 `ARTIFACT_INVALIDATED`, `SCHEMA_UPGRADED`, `PHI_DETECTED`,
 `DECISION_RECORDED`.
 
+New (0.8.0): `STEP_TRANSITION_CONFIRMED {from_step, to_step, via: question|continuous_run,
+decision_id}` (written by `decision_tool.py transition`), `DECISION_BUNDLE_WARNED
+{decision_ids, step}` (written by `decision_tool.py record`), `DESK_PROBED {likely_headless}`
+(written by `desk_server.py --probe-headless --project-dir`). `GATE_APPROVED` and
+`PROVENANCE_ATTESTED` details gain `data_class`. None of these new events emits telemetry.
+
 ## state_tool.py usage contract
 
 Read-only judge, stdlib only, never writes.
 
 ```
-state_tool.py validate   --project-dir research/            # exit 0 / 1 ; {schema, violations[]}
-state_tool.py can-enter  --project-dir research/ --step N   # exit 0 / 2 ; {allowed, missing_artifacts, draft_artifacts, missing_hard_gates, warnings}
-state_tool.py gate-check --project-dir research/ --for real-analysis  # exit 0 / 2 ; {ok, missing}
+state_tool.py validate   --project-dir research/            # exit 0 / 1 ; {schema, violations[], warnings[]}
+state_tool.py can-enter  --project-dir research/ --step N   # exit 0 / 2 ; {allowed, missing_artifacts, draft_artifacts, missing_hard_gates, gate_problems, warnings}
+state_tool.py gate-check --project-dir research/ --for real-analysis  # exit 0 / 2 ; {ok, missing, gate_problems}
 state_tool.py cascade    --project-dir research/ --changed <artifact>  # exit 0   ; {action:invalidate, invalidate_artifacts, reset_steps, reset_gates, writes:false}
 ```
 
 - Works on both v2 and v1 state.json (v1 interpreted through the mapping tables above).
+- `validate` warnings never change its exit code or the real-data gate decision. Codes:
+  `transition_unconfirmed` (a step started after a completed step with neither a
+  `STEP_TRANSITION_CONFIRMED` nor a covering `continuous_run` decision),
+  `completed_step_missing_artifact`, `completed_step_missing_summary`,
+  `rehearsal_checkpoint_missing`, `synthetic_watermark_missing`. Show them to the
+  researcher at the next P5/P6; fix what is fixable (register the artifact, write the
+  summary, checkpoint the rehearsal), otherwise explain. `generated_fake_in_main_state`
+  is a violation.
+- `analysis_plan` may declare `engine: external` for analyses the runner does not execute;
+  `external_analysis.py register` binds the code/test/review/result hashes into
+  `real_results` (contract K9). The judge re-hashes them; a changed file makes the result stale.
 - `knowledge_assessment` lives at `06_sap/knowledge-assessment.md`; `analysis_plan` at
   `10_analysis/analysis-plan.json`. Both are registered. Neither is a hard `[req]` for
   Step 10, so an imported historical project without a plan still enters real analysis.

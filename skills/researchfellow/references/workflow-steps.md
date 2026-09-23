@@ -21,14 +21,18 @@ On exit 2, explain the returned `missing_artifacts` / `draft_artifacts` /
 **Modes:**
 - **Planning Mode** (Steps 1–8): synthetic/mock data. All outputs carry a "NOT REAL DATA"
   watermark and can never enter a real manuscript.
-- **Real-Data Mode** (Steps 9–13): Step 9 requires feasibility/protocol; real analysis
-  additionally requires QC approval. Gate approval alone does not establish result quality.
+- **Data Mode** (Steps 9–13): runs on the declared data class — `real` or the researcher's
+  own `supplied_synthetic` data (state-machine.md, Data class). Step 9 requires
+  feasibility/protocol; analysis additionally requires QC approval. Gate approval alone
+  does not establish result quality. `supplied_synthetic` outputs carry the
+  `SYNTHETIC/PUBLIC DATA — provenance` watermark end to end.
 
 Gate ids are semantic (not ordinals). Types (hard/soft) and anchors are in
 `references/guardrails.md` and `references/state-machine.md`.
 
-For consented synthetic rehearsal, follow [synthetic-data.md](synthetic-data.md) instead
-of entering real Steps 9–13. Complete practice Results/Conclusions are allowed only in
+For consented synthetic rehearsal of **skill-generated** fake data, follow
+[synthetic-data.md](synthetic-data.md) instead of entering Steps 9–13. Data the researcher
+brought is never rehearsal material; it is `supplied_synthetic` or `real`. Complete practice Results/Conclusions are allowed only in
 that watermarked, isolated tree; the real DAG and gates are not advanced.
 
 ## Knowledge inputs by step
@@ -53,9 +57,13 @@ the common fact → recommendation/alternative → diagnostics/fallback → repo
 
 ## Step Transition
 
-단계를 완료하면 세 무브로 보고합니다: 만든 내용의 요약 → 다음 단계가 왜 필요한지
-한 문장 안내 → 필요한 진행 확인. 이미 연속 진행을 요청받았고 새로운 B/C 결정이
-없으면 같은 진행 질문은 생략하되 기존 hard gate와 C 확인은 유지한다.
+단계를 완료하면 세 무브로 보고합니다: 만든 내용의 요약(진행표 본문 포함) → 다음 단계가
+왜 필요한지 한 문장 안내 → 전환 질문. 전환 질문은 연구자가 "확인 없이 Step N까지
+진행해 달라"처럼 **범위를 명시했고** 그 발화를 `decision_tool.py record --field
+continuous_run --source user --chosen through_step:N`으로 기록했을 때만, 그 범위 안에서
+생략합니다. "시작해 봐", "계속해" 같은 말은 범위 명시가 아닙니다. 답을 받거나 기록된 범위로
+넘어갈 때마다 `decision_tool.py transition --from N --to M`을 호출합니다. 생략해도 기존
+hard gate와 C 확인은 유지합니다.
 첫 무브의 요약은 채팅에 쓴 것과 같은 내용을 해당 단계
 폴더의 `SUMMARY.md`에도 저장합니다. `SUMMARY.md`는 매번 한국어 산문으로 전체를 새로
 작성해 이전 요약을 덮어쓰며, 보고에는 산출물 폴더 경로를 반드시 포함합니다. 단, rehearsal
@@ -290,7 +298,13 @@ validation of the configured estimator. The default synthetic runner only demons
 `gate.protocol` must be approved** (deterministically checked by `can-enter --step 9`).
 
 **Process:**
-0. **No data yet? Offer the rehearsal path** (before any gate talk): "아직 실제
+0. **Data class first.** If `state.data_class` is null, ask it individually (P4): real
+   clinical data, or synthetic/public data the researcher brought (`supplied_synthetic`).
+   Record `data_class` and `data_provenance` (source description, attested by the user,
+   PHI-screened) and a `PROVENANCE_ATTESTED` audit event with `data_class`. Each hard gate
+   approval records the same `data_class`. For `supplied_synthetic`, say once that outputs
+   will be watermarked and that the paper will describe the supplied data, not patients.
+   **No data at all? Offer the rehearsal path** (before any gate talk): "아직 실제
    데이터가 없으시면, 가짜 데이터로 나머지 전 과정을 미리 체험해볼 수 있어요."
    On interest, follow `references/synthetic-data.md` — forced consent, synth_builder,
    `--mode rehearsal`, everything under `research/rehearsal/` only. Rehearsal never
@@ -345,7 +359,13 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py gate-c
        --mode real --project-dir research --data-path <path> \
        --plan-path research/10_analysis/analysis-plan.json
    ```
-3. R plans use `engine=r` through this same runner, with the scoped R library. Custom R
+3. Descriptive estimands (proportion difference, direct standardization, Kitagawa
+   decomposition) are Python-engine `primary_method`s of the same runner. Analyses the
+   runner cannot execute may be written outside it (delegated code + independent review)
+   and registered with `engine: external` — `external_analysis.py register` binds code,
+   test, review and result hashes into `real_results`; the judge re-checks them. Never
+   write external results into `real_results/` by hand.
+   R plans use `engine=r` through this same runner, with the scoped R library. Custom R
    work must also honor the gate checks before real fitting. Apply execution-support.md
    promotion criteria and retain actual run/config/environment/diagnostics.
 4. Report only verified effect sizes and supported intervals/p-values. Reconcile N/events,
@@ -369,9 +389,11 @@ execution evidence and completed result contract. Generated-code existence does 
 **Process:**
 1. Generate from `templates/manuscript-template.md`; Methods must match the actual verified
    analysis and disclose departures from protocol/SAP, not merely copy planned methods.
-   **Author natively in English** — do not draft in another language and translate (calqued
-   syntax reads awkwardly). Working notes may stay in the team's language; honor an explicit
-   user request for another manuscript language.
+   **Manuscript language is a Level B decision at Step 11 entry** (`manuscript_language`):
+   default the researcher's language; once a target journal is chosen, that journal's
+   language. Record it, then author natively in it — do not draft in one language and
+   translate. `supplied_synthetic`: title line and every caption carry the
+   `SYNTHETIC/PUBLIC DATA — provenance` label.
 2. **Real manuscript Results reference only real analysis outputs.** Discussion includes the required
    bias/limitations paragraphs. If any artifact is `imported`/`draft`, surface its
    provenance in **Limitations** (FR-G5).

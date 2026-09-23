@@ -5,6 +5,16 @@ deterministic, watermarked fake cohort. Rehearsal is practice, never evidence:
 its outputs live in a physically separate tree and can never become real
 artifacts.
 
+## Which path: data class first
+
+Rehearsal is only for data **the skill generates** (`generated_fake`). If the researcher
+brought synthetic, public or published de-identified data and wants to study *that data*,
+it is `supplied_synthetic`: it goes through the regular 09–13 folders with the hard gates
+confirmed individually, and every output is watermarked
+(`SYNTHETIC/PUBLIC DATA — provenance: …`). See the data class section of
+[state-machine.md](state-machine.md). Ask which applies before offering rehearsal; never
+route supplied data into rehearsal because the gates "look like real-data gates".
+
 ## Consent — forced, verbatim (D8)
 
 Keep this consent question separate from an unresolved research-question/primary-
@@ -16,10 +26,13 @@ Before generating anything, ask with AskUserQuestion and record the answer:
 
 ```
 Question: "이 데이터는 완전한 가짜입니다. 파이프라인 연습·검증용이며 논문 결과로
-           사용할 수 없습니다. 생성할까요?"
+           사용할 수 없습니다. 이 경로의 산출물은 research/rehearsal/에만 저장되고
+           09~13 폴더는 비어 있습니다. 가져오신 자료를 연구 자료로 쓰시려면
+           '가져온 합성·공개 자료' 경로를 고르세요. 생성할까요?"
 Options:
   - "동의하고 생성" — 가짜 코호트를 만들어 전 과정을 연습합니다
   - "아니요" — 실제 데이터가 준비되면 다시 진행합니다
+  - "가져온 자료로 진행" — 연구자가 준 합성·공개 자료를 정규 09~13 경로로 씁니다 (supplied_synthetic)
 ```
 
 On actual consent, initialize the rehearsal with `scripts/rehearsal_tool.py init

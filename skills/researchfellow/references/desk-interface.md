@@ -11,10 +11,14 @@ The Korean verb-form step labels are single-sourced in `state_tool.py` `STEP_LAB
 
 ## Launch flow (host LLM)
 
-1. **Probe first** — run once per session before ever starting a server:
+1. **Probe first** — run at the start of every session, before ever starting a server:
    ```
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/desk_server.py --probe-headless
+   python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/desk_server.py --probe-headless --project-dir research
    ```
+   With `--project-dir` the probe appends `DESK_PROBED {likely_headless}` to the audit, so
+   a session that skipped the probe — or probed non-headless and still used chat only —
+   is visible afterwards. `{"likely_headless": false}` means use the Desk for S1 and the
+   dashboard unless the researcher asks for chat.
    `{"likely_headless": true}` → skip the Desk entirely this session and use the
    chat procedure. Signals: any `SSH_CONNECTION|SSH_TTY|SSH_CLIENT` env; on
    Linux only, missing `DISPLAY`/`WAYLAND_DISPLAY` (macOS/Windows never set it).
