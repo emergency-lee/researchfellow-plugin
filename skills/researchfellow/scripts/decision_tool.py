@@ -32,6 +32,8 @@ SOURCES = ("user", "recommended_accepted", "autonomous")
 LEVELS = ("A", "B", "C")
 KINDS = ("decision", "knowledge_check", "exploratory")
 SLUG_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+CONTINUOUS_RUN_RE = re.compile(r"^through_step:(1[0-3]|[1-9])$")
+DECISION_ID_RE = re.compile(r"^d-\d+$")
 T0_UNKNOWN_NOTE = (
     "실제 분석 결과는 등록되어 있으나 산출 시점을 확인할 수 없습니다. "
     "verified_at, 감사 기록의 ARTIFACT_CREATED, 결과 파일 시각이 모두 없습니다."
@@ -148,6 +150,58 @@ def _merge_rules(*groups: Iterable[str]) -> List[str]:
     return merged
 
 
+def _at_second(value: Any) -> Optional[datetime]:
+    parsed = _parse_iso(value)
+    if parsed is None:
+        return None
+    return parsed.astimezone(timezone.utc).replace(microsecond=0)
+
+
+def _bundle_peers(records: List[Dict[str, Any]], record: Dict[str, Any]) -> List[str]:
+    if record.get("kind") != "decision" or record.get("level") != "C":
+        return []
+    question_ref = record.get("question_ref")
+    peers: List[str] = []
+    for existing in records:
+        if existing.get("kind") != "decision" or existing.get("level") != "C":
+            continue
+        existing_ref = existing.get("question_ref")
+        matches = (
+            existing_ref == question_ref
+            if question_ref is not None
+            else existing_ref is None
+            and existing.get("source") == record.get("source")
+            and _at_second(existing.get("at")) == _at_second(record.get("at"))
+        )
+        if not matches:
+            continue
+        decision_id = existing.get("id")
+        if isinstance(decision_id, str) and DECISION_ID_RE.fullmatch(decision_id):
+            peers.append(decision_id)
+    return peers
+
+
+def _latest_continuous_run(records: List[Dict[str, Any]], now: datetime) -> Tuple[Optional[str], Optional[int]]:
+    latest: Optional[Dict[str, Any]] = None
+    for record in records:
+        if record.get("field") == "continuous_run" and record.get("kind", "decision") == "decision":
+            latest = record
+    if latest is None or latest.get("level") != "B" or latest.get("source") != "user":
+        return None, None
+    match = CONTINUOUS_RUN_RE.fullmatch(str(latest.get("chosen", "")))
+    recorded_at = _parse_iso(latest.get("at"))
+    if match is None or recorded_at is None or recorded_at >= now:
+        return None, None
+    decision_id = latest.get("id")
+    return (decision_id if isinstance(decision_id, str) else None, int(match.group(1)))
+
+
+def _markdown_cell(value: Any) -> str:
+    text = value if isinstance(value, str) else "" if value is None else str(value)
+    masked, _ = _redact(text)
+    return masked.replace("\r", " ").replace("\n", " ").replace("|", "\\|")
+
+
 def _load_state(project_dir: str) -> Dict[str, Any]:
     path = resolve_state_path(project_dir)
     if not os.path.isfile(path):
@@ -259,8 +313,18 @@ def cmd_record(args: argparse.Namespace) -> None:
     _require_slug(field)
     if args.artifact_ref is not None:
         _require_slug(args.artifact_ref)
+    if args.question_ref is not None:
+        _require_slug(args.question_ref)
+    if field == "continuous_run":
+        if args.source != "user":
+            _emit({"error": "continuous_run rule: --source must be user"}, 1)
+        if not CONTINUOUS_RUN_RE.fullmatch(args.chosen):
+            _emit({
+                "error": "continuous_run rule: --chosen must match ^through_step:(1[0-3]|[1-9])$"
+            }, 1)
 
     path = _decisions_path(args.project_dir)
+    previous_records = _read_jsonl(path)
     decision_id = _next_decision_id(path)
 
     chosen, chosen_rules = _redact(args.chosen)
@@ -289,6 +353,7 @@ def cmd_record(args: argparse.Namespace) -> None:
         "impact": impact,
         "source": args.source,
         "artifact_ref": args.artifact_ref,
+        "question_ref": args.question_ref,
         "kind": kind,
     }
     if rules:
@@ -306,7 +371,17 @@ def cmd_record(args: argparse.Namespace) -> None:
             "kind": kind,
         },
     })
-    _emit(record, 0)
+    peers = _bundle_peers(previous_records, record)
+    warnings: List[Dict[str, Any]] = []
+    if peers:
+        warnings.append({"code": "level_c_bundled", "with": peers})
+        all_ids = peers + [decision_id]
+        _append_jsonl(resolve_system_file(args.project_dir, "audit"), {
+            "timestamp": record["at"],
+            "event": "DECISION_BUNDLE_WARNED",
+            "details": {"decision_ids": all_ids, "step": args.step},
+        })
+    _emit({**record, "warnings": warnings}, 0)
 
 
 def cmd_list(args: argparse.Namespace) -> None:
@@ -317,6 +392,74 @@ def cmd_list(args: argparse.Namespace) -> None:
     if args.step is not None:
         records = [item for item in records if item.get("step") == args.step]
     _emit(records, 0)
+
+
+def cmd_transition(args: argparse.Namespace) -> None:
+    _require_project_dir(args.project_dir)
+    if args.from_step not in range(1, 14) or args.to_step not in range(1, 14):
+        _emit({"error": "--from and --to must be steps 1 through 13"}, 1)
+    path = _decisions_path(args.project_dir)
+    now = datetime.now(timezone.utc)
+    decision_id, through_step = _latest_continuous_run(_read_jsonl(path), now)
+    via = "continuous_run" if through_step is not None and through_step >= args.to_step else "question"
+    _append_jsonl(resolve_system_file(args.project_dir, "audit"), {
+        "timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event": "STEP_TRANSITION_CONFIRMED",
+        "step": args.to_step,
+        "details": {
+            "from_step": args.from_step,
+            "to_step": args.to_step,
+            "via": via,
+            "decision_id": decision_id if via == "continuous_run" else None,
+        },
+    })
+    _emit({"ok": True}, 0)
+
+
+def cmd_show(args: argparse.Namespace) -> None:
+    _require_project_dir(args.project_dir)
+    records = _read_jsonl(_decisions_path(args.project_dir))
+    if args.step is not None:
+        records = [record for record in records if record.get("step") == args.step]
+    indexed = list(enumerate(records))
+    indexed.sort(key=lambda pair: (
+        _parse_iso(pair[1].get("at")) is not None,
+        _parse_iso(pair[1].get("at")) or datetime.min.replace(tzinfo=timezone.utc),
+        pair[0],
+    ))
+
+    lines = [
+        "| id | step | level | field | chosen | source | at |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for _index, record in indexed:
+        values = [
+            record.get("id"), record.get("step"), record.get("level"),
+            record.get("field"), record.get("chosen"), record.get("source"),
+            record.get("at"),
+        ]
+        lines.append("| " + " | ".join(_markdown_cell(value) for value in values) + " |")
+
+    audit = _read_jsonl(resolve_system_file(args.project_dir, "audit"))
+    bundle_lines: List[str] = []
+    for event in audit:
+        if event.get("event") != "DECISION_BUNDLE_WARNED":
+            continue
+        details = event.get("details") if isinstance(event.get("details"), dict) else {}
+        step = details.get("step")
+        if args.step is not None and step != args.step:
+            continue
+        decision_ids = details.get("decision_ids")
+        if not isinstance(decision_ids, list):
+            continue
+        safe_ids = [item for item in decision_ids if isinstance(item, str) and DECISION_ID_RE.fullmatch(item)]
+        if not safe_ids:
+            continue
+        step_label = f" (Step {_markdown_cell(step)})" if step is not None else ""
+        bundle_lines.append(f"- Level C bundle warning{step_label}: {', '.join(safe_ids)}")
+    if bundle_lines:
+        lines.extend(["", *bundle_lines])
+    print("\n".join(lines))
 
 
 def _last_pre_t0_chosen(records: List[Dict[str, Any]], field: Any, t0: datetime) -> Optional[str]:
@@ -443,6 +586,7 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("--impact", default="")
     record.add_argument("--source", required=True, choices=SOURCES)
     record.add_argument("--artifact-ref", dest="artifact_ref", default=None)
+    record.add_argument("--question-ref", dest="question_ref", default=None)
     record.add_argument("--kind", choices=KINDS, default="decision")
 
     listing = sub.add_parser("list")
@@ -452,6 +596,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check")
     check.add_argument("--project-dir", required=True)
+
+    transition = sub.add_parser("transition")
+    transition.add_argument("--project-dir", required=True)
+    transition.add_argument("--from", dest="from_step", required=True, type=int)
+    transition.add_argument("--to", dest="to_step", required=True, type=int)
+
+    show = sub.add_parser("show")
+    show.add_argument("--project-dir", required=True)
+    show.add_argument("--step", type=int)
     return parser
 
 
@@ -463,6 +616,10 @@ def main(argv: Optional[List[str]] = None) -> None:
         cmd_list(args)
     elif args.command == "check":
         cmd_check(args)
+    elif args.command == "transition":
+        cmd_transition(args)
+    elif args.command == "show":
+        cmd_show(args)
     else:  # pragma: no cover - argparse enforces choices
         _emit({"error": f"unknown command {args.command}"}, 1)
 

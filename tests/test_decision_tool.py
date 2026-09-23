@@ -505,3 +505,29 @@ def test_record_appends_audit_without_rewriting_prior_bytes(tmp_path, run_script
     assert audit_after != audit_before
     recorded = [event for event in _read_jsonl(audit_path) if event.get("event") == "DECISION_RECORDED"]
     assert [event["details"]["decision_id"] for event in recorded] == ["d-0001", "d-0002"]
+
+
+def test_check_ignores_continuous_run_and_bundle_warning_audit(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    record = run_script(
+        DECISION, "record",
+        "--project-dir", str(project),
+        "--step", "5",
+        "--level", "B",
+        "--field", "continuous_run",
+        "--chosen", "through_step:8",
+        "--source", "user",
+    )
+    assert record.returncode == 0, record.stdout
+    audit_path = project / ".system" / "audit.jsonl"
+    with audit_path.open("a", encoding="utf-8") as audit:
+        audit.write(json.dumps({
+            "timestamp": "2021-01-01T00:00:00Z",
+            "event": "DECISION_BUNDLE_WARNED",
+            "details": {"decision_ids": ["d-0001", "d-0002"], "step": 5},
+        }) + "\n")
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+    assert checked.returncode == 0, checked.stdout
+    assert json.loads(checked.stdout) == {"ok": True}
