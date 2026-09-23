@@ -231,10 +231,23 @@ Step 9 entry.
    Follow methodology.md and the selected method pack; explain recommendation/alternative,
    unsuitable conditions, diagnostics/fallback and actual executable support.
    **Level C 확인:** SAP primary는 사용자 명시 확인 후에만 확정한다 (하드 게이트 아님).
+   Present 2–3 candidates as the candidate table; in peer/guided mode ask the researcher's
+   prior first, then reveal (interaction-model §Deliberation). Record `--because` (question,
+   estimand decisions) and `--evidence`, plus a falsification condition.
+   **Assumption cards:** add each assumption of the chosen route (`assumption_tool.py add`,
+   checkable with its diagnostic / untestable). The researcher signs untestable ones in their
+   own words and ranks the 1–3 most worrying; sensitivity analyses in the SAP come from worry
+   rank 1–2.
+   **Specification grid (offer):** if reasonable alternatives remain (missing-data handling,
+   covariate set, scale), declare them and the primary now with `spec_grid.py declare` —
+   declaration is refused once real results exist.
 2. Complete `templates/sap-template.md`, including threat-linked sensitivity, subgroup
    interaction scale, multiplicity family, precision, outputs and a linked knowledge assessment.
 3. Record what outcome information was visible at confirmation. Label later additions or
    amendments explicitly; the current runtime does not automatically label every change.
+4. **Reviewer objections:** write the three strongest objections to this plan, each aimed at
+   specific decision ids. The researcher answers each (rebut / accept as limitation /
+   change); record `--kind objection_response`. Changes go back through step 1.
 
 **Output:** `sap` → `research/06_sap/sap.md`
 
@@ -279,7 +292,14 @@ validation of the configured estimator. The default synthetic runner only demons
        --mode synthetic --project-dir research --sap-version v0.1
    ```
 3. Show results with a clear "NOT REAL DATA" label. Do not call random counts an end-to-end
-   SAP validation. If validating a configured estimator, execute that actual configuration
+   SAP validation.
+4. **Consequence preview:** when the candidate table had ≥ 2 validated candidates, generate
+   a fake cohort (synthetic-data.md pipeline, consent applies) and run
+   `candidate_preview.py --plan a.json --plan b.json …` on it. Show the table: how estimate,
+   interval, analysed N and interpretation differ by choice. It refuses anything without the
+   generated-data watermark, so it never runs on data that will become results. If the
+   researcher wants to change the SAP choice after seeing it, that is a pre-result Level C
+   change — record it normally. If validating a configured estimator, execute that actual configuration
    against relevant reference/failure cases under execution-support.md and retain evidence.
 
 **Output:** `synthetic_results` → `research/08_dry_run/synthetic_results/`
@@ -368,7 +388,11 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/state_tool.py gate-c
    R plans use `engine=r` through this same runner, with the scoped R library. Custom R
    work must also honor the gate checks before real fitting. Apply execution-support.md
    promotion criteria and retain actual run/config/environment/diagnostics.
-4. Report only verified effect sizes and supported intervals/p-values. Reconcile N/events,
+4. Before and after the run, `decision_tool.py check` lists `falsification_due`; go through
+   each with the researcher and record `--kind falsification_review`. If a grid was declared,
+   run `spec_grid.py run` and show `spec_grid.py position` next to the primary result. Record
+   assumption diagnostics with `assumption_tool.py check-result`.
+5. Report only verified effect sizes and supported intervals/p-values. Reconcile N/events,
    inspect diagnostics and apply prespecified fallback/amendments; label prespecified vs
    exploratory. Bind result cells to claims using the result-claim template.
 
@@ -394,19 +418,26 @@ execution evidence and completed result contract. Generated-code existence does 
    language. Record it, then author natively in it — do not draft in one language and
    translate. `supplied_synthetic`: title line and every caption carry the
    `SYNTHETIC/PUBLIC DATA — provenance` label.
-2. **Real manuscript Results reference only real analysis outputs.** Discussion includes the required
+2. **Emphasis is the researcher's.** Before drafting Abstract/Discussion, list the key
+   findings and have the researcher mark each headline / supporting / exploratory. Anchor
+   claims with `emphasis=` and `prespecified=`; run `claim_map.py --design <association|causal>
+   --primary-anchor <primary anchor>` and fix or explain every `spin_flags` item
+   (headline not prespecified, primary not headlined, causal language in an association
+   design, unmarked Abstract/Conclusion claim). At the end, three reviewer objections aimed
+   at decision ids, answered by the researcher (`objection_response`).
+3. **Real manuscript Results reference only real analysis outputs.** Discussion includes the required
    bias/limitations paragraphs. If any artifact is `imported`/`draft`, surface its
    provenance in **Limitations** (FR-G5).
-3. Run the STROBE/RECORD checklist mapping (see `references/checklist-templates.md`).
-4. Report inspected/partial/missing/not-applicable items with substantive evidence and
+4. Run the STROBE/RECORD checklist mapping (see `references/checklist-templates.md`).
+5. Report inspected/partial/missing/not-applicable items with substantive evidence and
    guideline version. Do not claim complete official coverage from the legacy keyword screen.
-5. Map numeric claims to evidence (anchor grammar in `templates/manuscript-template.md`):
+6. Map numeric claims to evidence (anchor grammar in `templates/manuscript-template.md`):
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/claim_map.py \
        --manuscript <md> --evidence <evidence.json>
    ```
    stdout JSON (필드명 고정): `{claims:[{text, anchor:{kind:"table|figure|text", id}, sources:[{type:"pmid|doi", id, verified}], status:"verified|unverified|mismatch"}], unmapped:[]}`.
-6. That `verified` label does not compare actual numerical cells. Reconcile primary and
+7. That `verified` label does not compare actual numerical cells. Reconcile primary and
    decision-bearing claims with source tables/figures and the actual Methods. Draft
    Discussion using evidence comparison, rival explanations, bias consequences and
    transportability; limitations cannot legitimize unverified results.

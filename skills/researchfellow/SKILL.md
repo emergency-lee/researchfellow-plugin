@@ -108,6 +108,56 @@ Level B/C가 P4로 확정되면 즉시 `decision_tool.py record`로 남긴다. s
 `decision_tool.py check`를 돌리고, exit 2이면 P7 차단설명으로 그 JSON을 그대로 풀어
 말한다. 게이트가 아니라 차단설명이며, 기존 hard gate 3종은 늘리지 않는다.
 
+## Deliberation — the researcher states the why
+
+Choosing is not the same as deliberating. The researcher should be able to say *why this
+design, this estimand, this method, this emphasis* in their own words, and see what each
+choice rests on. Structure before the choice, and after it. None of this is a gate.
+Full procedure: `references/interaction-model.md` §Deliberation; contract
+`docs/contract-0.8.0.md` Part 2 (plugin root).
+
+- **Engagement dial (first session, Level B, researcher's own choice).** Ask once:
+  동료 모드 `peer` (default) · 지도 모드 `guided` · 빠른 모드 `fast`. Record
+  `decision_tool.py record --field engagement_mode --chosen <mode> --source user --level B`.
+  `fast` keeps 0.8.0 part 1 only; `peer` adds the items below for Level C;
+  `guided` also asks priors for key Level B statistical choices. Changeable any time.
+- **Prior before reveal (I1).** For each Level C question in peer/guided, ask the
+  researcher's own pick and one-line reason *before* showing the recommendation or the
+  candidate table. Then reveal and name any difference. Record `--prior`, `--prior-reason`
+  (or `--prior-skipped` when they pass — "모르겠다" is a valid prior),
+  `--ai-recommendation`. Never write the prior yourself.
+- **Why chain (I13).** Every B/C record names what it rests on: `--because d-000N`
+  (upstream decisions) and `--evidence pmid:…|profile:…|cell:…`. `show --why <field>` shows
+  the chain; `stale` lists decisions whose ancestor changed — reconfirm them with the
+  researcher (record again with the new `--because`).
+- **Falsification condition (I2).** For each Level C decision in peer/guided, ask "이
+  선택이 틀렸다고 판단할 증거는 무엇입니까?" and record `--falsify … --falsify-step 9|10|11`.
+  `check` lists `falsification_due`; revisit each with the researcher and record
+  `--kind falsification_review --chosen held|triggered|unclear`. A change made because a
+  condition was triggered is a pre-committed change, not a post-hoc one.
+- **Assumption cards (I7).** At Step 6, write each assumption of the chosen method with
+  `assumption_tool.py add` — checkable (with its diagnostic) or untestable. The researcher
+  signs each untestable one with their own basis (`sign`, source user) and ranks the
+  1–3 most worrying (`worry`); sensitivity analyses come from worry rank 1–2. Record
+  diagnostic outcomes at Step 10 (`check-result`). Open cards stay visible in PROGRESS.
+- **Consequence preview (I6).** When ≥ 2 candidates are validated, Step 8 runs them all on
+  the generated fake cohort (`candidate_preview.py`) and shows how estimates and
+  interpretation differ — before any real result exists.
+- **Pre-declared grid (I8).** Offer at Step 6/7: declare the reasonable specification grid
+  and the primary (`spec_grid.py declare`) before real results. After Step 10, `position`
+  shows where the primary sits among all declared specifications.
+- **Emphasis marks (I10).** In Step 11 the researcher assigns each key claim
+  headline / supporting / exploratory; anchors carry `emphasis=` and `prespecified=`, and
+  `claim_map.py --design … --primary-anchor …` flags spin. Fix or explain each flag.
+- **Reviewer objections (I12).** At the end of Step 6 and Step 11, write the three
+  strongest objections aimed at specific decision ids (no generic critique). The researcher
+  answers each — rebut / accept as limitation / change — recorded as `--kind
+  objection_response`.
+- **Disagreement.** When you disagree with the researcher's choice, say which kind:
+  unsuitable (invalid here) / uncertain / workable but second-best / preference. Say it
+  once; an override with the researcher's reason is a normal outcome, not a failure. Only
+  "unsuitable" becomes a P7 blocker explanation.
+
 ## Educational narrative
 
 새롭거나 혼동하는 용어만 B/C 판단 전에 한 줄로 풀고 추천한다. 이미 이해한 내용을
