@@ -9,6 +9,7 @@ engine is unavailable must be withholding, never raw emission (fail-closed).
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import zipfile
 
 import material_scanner as ms
@@ -184,3 +185,50 @@ def test_cli_end_to_end_sets_phi_suspect_flag(tmp_path, run_script):
     blob = json.dumps(report, ensure_ascii=False)
     for secret in SECRETS:
         assert secret not in blob, f"LEAK: {secret!r} surfaced in scan report"
+
+
+def test_tabular_entries_list_only_unscanned_same_directory_siblings(tmp_path):
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    data = source_dir / "cohort.csv"
+    data.write_text("arm,outcome\nA,0\nB,1\n", encoding="utf-8")
+    (source_dir / "CODEBOOK.MD").write_text("not read by sibling listing", encoding="utf-8")
+    (source_dir / "DATA_DICT.xlsx").write_bytes(b"candidate only")
+    (source_dir / "summary_2024.JSON").write_text("candidate only", encoding="utf-8")
+    (source_dir / "unrelated.md").write_text("not a candidate", encoding="utf-8")
+    nested = source_dir / "nested"
+    nested.mkdir()
+    (nested / "readme.txt").write_text("not a same-directory sibling", encoding="utf-8")
+
+    # This matching symlink points outside the data file's directory and must
+    # not be followed or offered as a sibling candidate.
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("outside content", encoding="utf-8")
+    outside_link = source_dir / "readme_external.txt"
+    try:
+        outside_link.symlink_to(outside / "secret.txt")
+    except OSError:
+        outside_link = None
+
+    # dictionary.csv is in the input batch already, so it must not also be
+    # surfaced as a sibling candidate for cohort.csv.
+    scanned_dictionary = source_dir / "dictionary.csv"
+    scanned_dictionary.write_text("key,value\na,1\nb,2\n", encoding="utf-8")
+    report = ms.scan(
+        [str(data), str(scanned_dictionary)], "", str(tmp_path / "project"),
+        no_copy=True, phi_screen=False,
+    )
+
+    entry = next(item for item in report["entries"] if item["filename"] == data.name)
+    candidates = entry["sibling_candidates"]
+    by_name = {Path(item["path"]).name: item["reason"] for item in candidates}
+    assert by_name == {
+        "CODEBOOK.MD": "name_match:codebook",
+        "DATA_DICT.xlsx": "name_match:data_dict",
+        "summary_2024.JSON": "name_match:summary",
+    }
+    assert "dictionary.csv" not in by_name
+    assert "readme_external.txt" not in by_name
+    if outside_link is not None:
+        assert outside_link.is_symlink()
