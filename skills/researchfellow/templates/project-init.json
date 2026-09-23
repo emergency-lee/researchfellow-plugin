@@ -13,6 +13,8 @@
     "notes": null
   },
   "execution_mode": "planning",
+  "data_class": null,
+  "data_provenance": null,
   "focus_step": null,
   "next_action": { "label": null, "step": null },
   "steps": {
