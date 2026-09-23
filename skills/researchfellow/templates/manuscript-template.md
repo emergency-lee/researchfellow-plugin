@@ -20,7 +20,8 @@
      manuscripts. Rehearsal-only copies may contain complete practice results, prominently
      watermarked, under research/rehearsal/; see references/synthetic-data.md.
      Claim anchors (claim_map.py): place beside a numeric claim or assertion.
-     Grammar: <!-- claim: <kind>:<id> -->  where kind is table | figure | text.
+     Grammar: <!-- claim: <kind>:<id> [emphasis=headline|supporting|exploratory] [prespecified=yes|no] -->
+     where kind is table | figure | text. Emphasis is assigned by the researcher.
      Examples live in Results (table:2, figure:1). -->
 
 # {{title}}
