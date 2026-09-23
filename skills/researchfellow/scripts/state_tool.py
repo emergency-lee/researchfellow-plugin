@@ -36,9 +36,10 @@ import math
 import os
 import re
 import sys
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from rf_paths import resolve_state_path
+from rf_paths import ARTIFACT_DIRS, STEP_DIRS, resolve_state_path, resolve_system_dir, resolve_system_file
 
 
 # ---------------------------------------------------------------------------
@@ -472,6 +473,95 @@ def _canonical_results_sha256(payload: dict) -> Optional[str]:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _canonical_json_sha256(value: Any) -> Optional[str]:
+    try:
+        encoded = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        return None
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _external_evidence_path(project_dir: str, declared: Any) -> Optional[str]:
+    if not isinstance(declared, str) or not declared.strip():
+        return None
+    if os.path.isabs(declared):
+        return os.path.abspath(declared)
+    # Runner project dirs are usually named "research"; the contract defines
+    # external paths relative to its parent. Keep direct project dirs useful
+    # for older layouts and focused tests.
+    root = os.path.dirname(os.path.abspath(project_dir)) if os.path.basename(os.path.normpath(project_dir)).lower() == "research" else os.path.abspath(project_dir)
+    return os.path.abspath(os.path.join(root, declared))
+
+
+def _external_evidence_problem(project_dir: str, payload: dict) -> Optional[dict]:
+    """Return a failed/stale report for an external engine envelope, if needed."""
+    external = payload.get("external")
+    if not isinstance(external, dict):
+        return _binding_report("stale", "external_hash_mismatch")
+
+    review = external.get("review")
+    if not isinstance(review, dict):
+        return _binding_report("stale", "external_hash_mismatch")
+
+    code_files = external.get("code_files")
+    if not isinstance(code_files, list) or not code_files:
+        return _binding_report("stale", "external_hash_mismatch")
+    actual_pairs: List[List[str]] = []
+    for entry in code_files:
+        if not isinstance(entry, dict):
+            return _binding_report("stale", "external_hash_mismatch")
+        declared = entry.get("path")
+        path = _external_evidence_path(project_dir, declared)
+        expected = entry.get("sha256")
+        actual = _sha256_file(path) if path else None
+        if actual is None or not _is_sha256_hex(expected) or actual.lower() != expected.lower():
+            return _binding_report("stale", "external_hash_mismatch")
+        actual_pairs.append([declared, actual])
+    actual_pairs.sort(key=lambda pair: pair[0])
+
+    review_path = _external_evidence_path(project_dir, review.get("record_path"))
+    review_digest = _sha256_file(review_path) if review_path else None
+    expected_review_digest = review.get("record_sha256")
+    if (
+        review_digest is None
+        or not _is_sha256_hex(expected_review_digest)
+        or review_digest.lower() != expected_review_digest.lower()
+    ):
+        return _binding_report("stale", "external_hash_mismatch")
+
+    source_results = external.get("source_results")
+    if not isinstance(source_results, dict):
+        return _binding_report("stale", "external_hash_mismatch")
+    source_path = _external_evidence_path(project_dir, source_results.get("path"))
+    source_digest = _sha256_file(source_path) if source_path else None
+    expected_source_digest = source_results.get("sha256")
+    if (
+        source_digest is None
+        or not _is_sha256_hex(expected_source_digest)
+        or source_digest.lower() != expected_source_digest.lower()
+    ):
+        return _binding_report("stale", "external_hash_mismatch")
+
+    provenance = payload.get("provenance")
+    code_digest = _canonical_json_sha256(actual_pairs)
+    if (
+        code_digest is None
+        or not isinstance(provenance, dict)
+        or not _is_sha256_hex(provenance.get("code_sha256"))
+        or code_digest.lower() != provenance["code_sha256"].lower()
+    ):
+        return _binding_report("stale", "external_hash_mismatch")
+
+    test = external.get("test")
+    if not isinstance(test, dict) or test.get("passed") is not True:
+        return _binding_report(BINDING_FAILED, "external_test_failed")
+    if review.get("verdict") not in {"pass", "pass_with_notes"}:
+        return _binding_report(BINDING_FAILED, "external_review_not_approved")
+    return None
+
+
 def _declared_source_paths(provenance: dict) -> List[str]:
     candidates: List[str] = []
     for key in ("data_path", "source_path"):
@@ -644,7 +734,9 @@ def _plan_support_status(project_dir: str) -> Optional[str]:
     return None
 
 
-def judge_real_results_report(project_dir: str, origin: Optional[str] = None) -> dict:
+def judge_real_results_report(
+    project_dir: str, origin: Optional[str] = None, state: Optional[dict] = None,
+) -> dict:
     """Read-only classification of on-disk real_results.
 
     Any new-contract marker requires the complete contract. Partial payloads
@@ -658,7 +750,17 @@ def judge_real_results_report(project_dir: str, origin: Optional[str] = None) ->
     if payload is None:
         return _binding_report(BINDING_FAILED, "unreadable_or_malformed_results")
 
-    if _looks_new_contract(payload):
+    if state is None:
+        state = load_state(project_dir)
+    state_data_class = state.get("data_class") if isinstance(state, dict) else None
+    if (
+        state_data_class is not None
+        and "data_class" in payload
+        and payload.get("data_class") != state_data_class
+    ):
+        return _binding_report(BINDING_FAILED, "data_class_mismatch")
+
+    if _looks_new_contract(payload) or payload.get("engine") == "external":
         return _judge_new_contract(project_dir, payload)
 
     source = payload.get("source")
@@ -719,6 +821,11 @@ def _judge_new_contract(project_dir: str, payload: dict) -> dict:
         return _binding_report(BINDING_FAILED, "malformed_results")
     if computed.lower() != str(payload["results_sha256"]).lower():
         return _binding_report(BINDING_FAILED, "tampered_results")
+
+    if payload.get("engine") == "external":
+        external_problem = _external_evidence_problem(project_dir, payload)
+        if external_problem is not None:
+            return external_problem
 
     plan_check = "not_checked"
     declared_plan = provenance.get("plan_path")
@@ -807,10 +914,54 @@ def artifact_validity(state: dict, project_dir: str, schema: str, artifact: str)
             entry = (state.get("artifacts") or {}).get("real_results")
             if isinstance(entry, dict):
                 origin = entry.get("origin")
-        report = judge_real_results_report(project_dir, origin=origin if isinstance(origin, str) else None)
+        report = judge_real_results_report(
+            project_dir,
+            origin=origin if isinstance(origin, str) else None,
+            state=state,
+        )
         if report["status"] not in VALID_RESULT_BINDINGS:
             return "invalidated"
     return validity
+
+
+def _data_provenance_is_complete(state: dict) -> bool:
+    provenance = state.get("data_provenance")
+    return (
+        isinstance(provenance, dict)
+        and isinstance(provenance.get("source_description"), str)
+        and bool(provenance["source_description"].strip())
+        and isinstance(provenance.get("attested_at"), str)
+        and bool(provenance["attested_at"].strip())
+    )
+
+
+def _gate_data_class_problems(state: dict, schema: str, gates: List[str]) -> List[dict]:
+    """Explain why an approved hard gate cannot be trusted for this data class."""
+    data_class = state.get("data_class")
+    if data_class is None:
+        return []
+    problems: List[dict] = []
+    gate_registry = state.get("gates", {}) or {}
+    provenance_required = data_class in {"real", "supplied_synthetic"}
+    provenance_complete = _data_provenance_is_complete(state)
+    for gate in gates:
+        # _gate_status handles the legacy numeric ids; inspect the underlying
+        # record separately to retain its data_class field.
+        key = next((num for num, semantic in V1_GATE_MAP.items() if semantic == gate), None)
+        record = gate_registry.get(key, {}) if key is not None and key in gate_registry else gate_registry.get(gate, {})
+        if _gate_status(state, schema, gate) != "approved":
+            continue
+        if not isinstance(record, dict) or record.get("data_class") != data_class:
+            problems.append({"gate": gate, "reason": "gate_data_class_mismatch"})
+        if provenance_required and not provenance_complete:
+            problems.append({"gate": gate, "reason": "provenance_missing"})
+    return problems
+
+
+def _gate_approved_for_data_class(state: dict, schema: str, gate: str, problems: List[dict]) -> bool:
+    if _gate_status(state, schema, gate) != "approved":
+        return False
+    return not any(problem.get("gate") == gate for problem in problems)
 
 
 # ---------------------------------------------------------------------------
@@ -837,8 +988,9 @@ def check_real_data_gates(state: dict, project_dir: str = "") -> Tuple[bool, Lis
     if schema not in ("v1", "v2", "v3"):
         return False, list(REAL_DATA_GATES)
     missing: List[str] = []
+    gate_problems = _gate_data_class_problems(state, schema, REAL_DATA_GATES)
     for gate in REAL_DATA_GATES:
-        if _gate_status(state, schema, gate) != "approved":
+        if not _gate_approved_for_data_class(state, schema, gate, gate_problems):
             missing.append(gate)
 
     # Real-analysis also requires an on-disk QC report when project_dir is known
@@ -848,6 +1000,275 @@ def check_real_data_gates(state: dict, project_dir: str = "") -> Tuple[bool, Lis
             missing.append("qc_report")
 
     return (len(missing) == 0, missing)
+
+
+# ---------------------------------------------------------------------------
+# Non-blocking validation warnings (0.8.0)
+# ---------------------------------------------------------------------------
+
+def _warning(code: str, detail: str, **context: Any) -> dict:
+    result = {"code": code, "detail": detail}
+    result.update(context)
+    return result
+
+
+def _read_jsonl_records(path: str) -> List[dict]:
+    records: List[dict] = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    records.append(value)
+    except (OSError, UnicodeError):
+        return []
+    return records
+
+
+def _parse_timestamp(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed
+
+
+def _record_step(record: dict) -> Optional[int]:
+    value = record.get("step")
+    if value is None and isinstance(record.get("details"), dict):
+        details = record["details"]
+        value = details.get("step", details.get("to_step", details.get("produced_by_step")))
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.isdigit():
+        return int(value)
+    return None
+
+
+def _through_step(value: Any) -> Optional[int]:
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"through_step:(1[0-3]|[1-9])", value.strip())
+    return int(match.group(1)) if match else None
+
+
+def _entered_by_import_or_reverse_fill(
+    step: int,
+    state: dict,
+    events: List[Tuple[datetime, int, dict]],
+    start_order: Tuple[datetime, int],
+) -> bool:
+    step_info = (state.get("steps") or {}).get(str(step), {})
+    if isinstance(step_info, dict) and step_info.get("status") == "imported":
+        return True
+    for timestamp, index, record in events:
+        if record.get("event") not in {"ARTIFACT_IMPORTED", "ARTIFACT_REVERSE_FILLED"}:
+            continue
+        if _record_step(record) == step and (timestamp, index) < start_order:
+            return True
+    return False
+
+
+def _transition_warnings(state: dict, project_dir: str) -> List[dict]:
+    audit_path = resolve_system_file(project_dir, "audit")
+    decisions_path = os.path.join(resolve_system_dir(project_dir), "decisions.jsonl")
+    audit_records = _read_jsonl_records(audit_path)
+    decisions = _read_jsonl_records(decisions_path)
+
+    events: List[Tuple[datetime, int, dict]] = []
+    for index, record in enumerate(audit_records):
+        timestamp = _parse_timestamp(record.get("timestamp"))
+        if timestamp is not None:
+            events.append((timestamp, index, record))
+
+    decision_records: List[Tuple[datetime, int, dict]] = []
+    for index, record in enumerate(decisions):
+        if record.get("field") != "continuous_run":
+            continue
+        timestamp = _parse_timestamp(record.get("at"))
+        if timestamp is not None:
+            decision_records.append((timestamp, index, record))
+
+    completed = [
+        (timestamp, index, record)
+        for timestamp, index, record in events
+        if record.get("event") == "STEP_COMPLETED" and _record_step(record) is not None
+    ]
+    starts = [
+        (timestamp, index, record)
+        for timestamp, index, record in events
+        if record.get("event") == "STEP_STARTED" and _record_step(record) is not None
+    ]
+    first_start = min(((timestamp, index) for timestamp, index, _record in starts), default=None)
+    confirmations = [
+        (timestamp, index, record)
+        for timestamp, index, record in events
+        if record.get("event") == "STEP_TRANSITION_CONFIRMED"
+    ]
+
+    warnings: List[dict] = []
+    for started_at, start_index, start_record in starts:
+        to_step = _record_step(start_record)
+        start_order = (started_at, start_index)
+        if (
+            to_step is None
+            or to_step <= 1
+            or start_order == first_start
+            or _entered_by_import_or_reverse_fill(to_step, state, events, start_order)
+        ):
+            continue
+        earlier = [
+            item for item in completed
+            if _record_step(item[2]) is not None
+            and _record_step(item[2]) < to_step
+            and (item[0], item[1]) < start_order
+        ]
+        if not earlier:
+            continue
+        latest_completion = max(earlier, key=lambda item: (item[0], item[1]))
+        completion_order = (latest_completion[0], latest_completion[1])
+        confirmed = any(
+            isinstance(record.get("details"), dict)
+            and record["details"].get("to_step") == to_step
+            and completion_order < (timestamp, index) < start_order
+            for timestamp, index, record in confirmations
+        )
+
+        earlier_decisions = [item for item in decision_records if item[0] < started_at]
+        latest_decision = max(earlier_decisions, key=lambda item: (item[0], item[1])) if earlier_decisions else None
+        through = _through_step(latest_decision[2].get("chosen")) if latest_decision else None
+        if confirmed or (through is not None and through >= to_step):
+            continue
+
+        from_step = _record_step(latest_completion[2])
+        warnings.append(_warning(
+            "transition_unconfirmed",
+            "step transition has no confirmation or covering continuous-run decision",
+            from_step=from_step,
+            to_step=to_step,
+            started_at=start_record.get("timestamp"),
+        ))
+    return warnings
+
+
+_DIRECTORY_ARTIFACTS = frozenset({
+    "literature", "shells", "synthetic_results", "real_results", "submission_package", "revision",
+})
+
+
+def _directory_has_entry(path: str) -> bool:
+    try:
+        with os.scandir(path) as entries:
+            return next(entries, None) is not None
+    except OSError:
+        return False
+
+
+def _artifact_output_exists(state: dict, project_dir: str, artifact: str) -> bool:
+    registry = state.get("artifacts", {}) or {}
+    entry = registry.get(artifact)
+    if isinstance(entry, dict) and isinstance(entry.get("path"), str) and entry["path"]:
+        registered = entry["path"] if os.path.isabs(entry["path"]) else os.path.join(project_dir, entry["path"])
+        if os.path.isfile(registered) or (os.path.isdir(registered) and _directory_has_entry(registered)):
+            return True
+
+    candidates = [os.path.join(project_dir, value) for value in ARTIFACT_FILES.get(artifact, [])]
+    canonical_dir = ARTIFACT_DIRS.get(artifact)
+    if canonical_dir:
+        for value in ARTIFACT_FILES.get(artifact, []):
+            basename = os.path.basename(value.rstrip(os.sep))
+            if "." in basename:
+                candidates.append(os.path.join(project_dir, canonical_dir, basename))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return True
+        if os.path.isdir(candidate) and _directory_has_entry(candidate):
+            return True
+
+    if artifact in _DIRECTORY_ARTIFACTS and canonical_dir:
+        directory = os.path.join(project_dir, canonical_dir)
+        if artifact != "revision" and os.path.isdir(directory):
+            return True
+        if artifact == "revision" and _directory_has_entry(directory):
+            return True
+    return False
+
+
+def _validate_warnings(state: dict, project_dir: str) -> List[dict]:
+    warnings = _transition_warnings(state, project_dir)
+    steps = state.get("steps", {}) or {}
+    rehearsal = state.get("rehearsal", {}) or {}
+
+    for raw_step, info in steps.items():
+        if not isinstance(info, dict) or info.get("status") != "completed":
+            continue
+        try:
+            step = int(raw_step)
+        except (TypeError, ValueError):
+            continue
+        if step not in DAG:
+            continue
+        produced = DAG[step]["produces"]
+        if produced and not any(_artifact_output_exists(state, project_dir, artifact) for artifact in produced):
+            warnings.append(_warning(
+                "completed_step_missing_artifact",
+                "completed step has no produced artifact path on disk",
+                step=step,
+                artifacts=produced,
+            ))
+
+        if 1 <= step <= 12 and rehearsal.get("active") is not True:
+            summary_path = os.path.join(project_dir, STEP_DIRS[step], "SUMMARY.md")
+            if not os.path.isfile(summary_path):
+                warnings.append(_warning(
+                    "completed_step_missing_summary",
+                    "completed step has no SUMMARY.md",
+                    step=step,
+                    path=os.path.relpath(summary_path, project_dir),
+                ))
+
+    if rehearsal.get("active") is True:
+        analysis_dir = os.path.join(project_dir, "rehearsal", "analysis")
+        has_file = False
+        for _root, _dirs, files in os.walk(analysis_dir) if os.path.isdir(analysis_dir) else []:
+            if files:
+                has_file = True
+                break
+        checkpoint = os.path.join(project_dir, "rehearsal", ".system", "checkpoint.json")
+        if has_file and not os.path.isfile(checkpoint):
+            warnings.append(_warning(
+                "rehearsal_checkpoint_missing",
+                "rehearsal analysis files have no checkpoint",
+            ))
+
+    if state.get("data_class") == "supplied_synthetic":
+        manuscript = os.path.join(project_dir, "11_manuscript", "manuscript.md")
+        if os.path.isfile(manuscript):
+            try:
+                with open(manuscript, encoding="utf-8", errors="replace") as handle:
+                    first_lines = handle.readlines()[:20]
+            except OSError:
+                first_lines = []
+            if not any("SYNTHETIC/PUBLIC DATA" in line for line in first_lines):
+                warnings.append(_warning(
+                    "synthetic_watermark_missing",
+                    "supplied-synthetic manuscript lacks its watermark in the first 20 lines",
+                ))
+    return warnings
 
 
 # ---------------------------------------------------------------------------
@@ -874,6 +1295,12 @@ def do_validate(state: dict, project_dir: str) -> Tuple[dict, int]:
 
     gates = state.get("gates", {}) or {}
     steps = state.get("steps", {}) or {}
+
+    if state.get("data_class") == "generated_fake":
+        violations.append({
+            "invariant": "generated_fake_in_main_state",
+            "detail": "generated_fake data belongs in the rehearsal tree, not the main state",
+        })
 
     # Invariant: hard gates may never be retroactive.
     # Prefer canonical GATE_TYPE over the stored type so a forged type:"soft"
@@ -913,7 +1340,7 @@ def do_validate(state: dict, project_dir: str) -> Tuple[dict, int]:
                         "downstream": dependent,
                     })
 
-    report = {"schema": schema, "violations": violations}
+    report = {"schema": schema, "violations": violations, "warnings": _validate_warnings(state, project_dir)}
     return report, (0 if not violations else 1)
 
 
@@ -983,7 +1410,7 @@ def do_can_enter(state: dict, project_dir: str, step: int) -> Tuple[dict, int]:
         entry = (state.get("artifacts") or {}).get("real_results")
         if isinstance(entry, dict):
             origin = entry.get("origin") if isinstance(entry.get("origin"), str) else None
-        result_binding = judge_real_results_report(project_dir, origin=origin)
+        result_binding = judge_real_results_report(project_dir, origin=origin, state=state)
         if (
             "real_results" not in missing_artifacts
             and "real_results" not in draft_artifacts
@@ -996,8 +1423,15 @@ def do_can_enter(state: dict, project_dir: str, step: int) -> Tuple[dict, int]:
 
     # Hard gates block deterministically.
     missing_hard_gates: List[str] = []
-    for gate in spec["hard_gates"]:
-        if _gate_status(state, schema, gate) != "approved":
+    hard_gates = spec["hard_gates"]
+    # Real analysis also depends on the feasibility and protocol approvals
+    # carried forward from step 9. Keep historical behavior for undeclared
+    # projects, while enforcing all three on the data-class path.
+    if step == 10 and state.get("data_class") is not None:
+        hard_gates = REAL_DATA_GATES
+    gate_problems = _gate_data_class_problems(state, schema, hard_gates)
+    for gate in hard_gates:
+        if not _gate_approved_for_data_class(state, schema, gate, gate_problems):
             missing_hard_gates.append(gate)
 
     # Soft gates -> warning only.
@@ -1016,6 +1450,8 @@ def do_can_enter(state: dict, project_dir: str, step: int) -> Tuple[dict, int]:
         "missing_hard_gates": missing_hard_gates,
         "warnings": warnings,
     }
+    if state.get("data_class") is not None:
+        report["gate_problems"] = gate_problems
     if result_binding is not None:
         report["result_binding"] = result_binding
     return report, (0 if allowed else 2)
@@ -1046,6 +1482,8 @@ def do_gate_check(state: dict, for_what: str, project_dir: str = "") -> Tuple[di
     if for_what == "real-analysis":
         ok, missing = check_real_data_gates(state, project_dir)
         report = {"for": for_what, "schema": schema, "ok": ok, "missing": missing}
+        if state.get("data_class") is not None:
+            report["gate_problems"] = _gate_data_class_problems(state, schema, REAL_DATA_GATES)
         return report, (0 if ok else 2)
 
     report = {"for": for_what, "schema": schema, "ok": False,
@@ -1127,8 +1565,13 @@ def main() -> None:
 
     state = load_state(args.project_dir)
     if state is None:
-        _emit({"error": f"state.json not found or unreadable in {args.project_dir}",
-                "schema": None}, 1)
+        report = {
+            "error": f"state.json not found or unreadable in {args.project_dir}",
+            "schema": None,
+        }
+        if args.command == "validate":
+            report["warnings"] = []
+        _emit(report, 1)
 
     if args.command == "validate":
         report, code = do_validate(state, args.project_dir)
