@@ -58,14 +58,33 @@ ANCHOR_KINDS = ("table", "figure", "text")
 NUMERICAL_RENDER_KIND = "numerical_render"
 
 # Valid anchors. Kind is case-insensitive; id is the rest of the token.
-# Optional "#claim_id" connects the comment to a bindings[].claim_id.
+# Optional "#claim_id" connects the comment to a bindings[].claim_id. The
+# emphasis attributes are deliberately strict so malformed labels fail closed.
 CLAIM_RE = re.compile(
     r"<!--\s*claim:\s*(table|figure|text)\s*:\s*(\S+?)"
-    r"(?:\s+#([A-Za-z][A-Za-z0-9_.:-]*))?\s*-->",
+    r"(?:\s+#([A-Za-z][A-Za-z0-9_.:-]*))?"
+    r"(?:\s+emphasis=(headline|supporting|exploratory))?"
+    r"(?:\s+prespecified=(yes|no))?\s*-->",
     re.IGNORECASE,
 )
 # Any claim-shaped comment, used to fail-closed on unknown kinds / missing ids.
 CLAIM_COMMENT_RE = re.compile(r"<!--\s*claim:\s*([^>]*?)\s*-->", re.IGNORECASE)
+
+SPIN_FLAG_CODES = (
+    "headline_not_prespecified",
+    "primary_not_headlined",
+    "causal_language",
+    "emphasis_unset",
+)
+EMPHASIS_SECTION_TITLES = frozenset(
+    {"abstract", "초록", "conclusion", "conclusions", "결론"}
+)
+CAUSAL_LANGUAGE_RE = re.compile(
+    r"\b(?:reduc(?:e|ed|es)|prevent(?:ed|s)?|caus(?:e|ed|es)|"
+    r"improv(?:e|ed|es)|led\s+to|lower(?:s)?|effect\s+of|protective)\b"
+    r"|감소시|예방|유발|개선시|효과가 있|낮추",
+    re.IGNORECASE,
+)
 
 PMID_IN_TEXT_RE = re.compile(r"PMID[:\s]*?(\d{6,9})", re.IGNORECASE)
 # Shape: 10.<4-9 digits>/<nonempty suffix>. In-text and validator share this.
@@ -407,6 +426,85 @@ def covered_span(manuscript: str, match_start: int, match_end: int) -> Tuple[int
     return match_start, match_end
 
 
+def _markdown_headings(manuscript: str) -> List[Tuple[int, int, int, str]]:
+    """Return Markdown heading spans as (start, body_start, level, title)."""
+    headings: List[Tuple[int, int, int, str]] = []
+    lines = manuscript.splitlines(keepends=True)
+    offset = 0
+    fence: Optional[Tuple[str, int]] = None
+    previous_text: Optional[Tuple[int, str]] = None
+
+    for raw_line in lines:
+        line_start = offset
+        line_end = offset + len(raw_line)
+        line = raw_line.rstrip("\r\n")
+
+        if fence is not None:
+            marker, minimum = fence
+            closing = re.match(rf"^[ ]{{0,3}}{re.escape(marker)}{{{minimum},}}[ \t]*$", line)
+            if closing:
+                fence = None
+            previous_text = None
+            offset = line_end
+            continue
+
+        opener = re.match(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$", line)
+        if opener:
+            fence = (opener.group(1)[0], len(opener.group(1)))
+            previous_text = None
+            offset = line_end
+            continue
+
+        atx = re.match(r"^[ ]{0,3}(#{1,6})(?:[ \t]+(.*?)|[ \t]*)$", line)
+        if atx:
+            title = (atx.group(2) or "").strip()
+            title = re.sub(r"[ \t]+#+[ \t]*$", "", title).strip()
+            headings.append((line_start, line_end, len(atx.group(1)), title.casefold()))
+            previous_text = None
+            offset = line_end
+            continue
+
+        setext = re.match(r"^[ ]{0,3}(=+|-+)[ \t]*$", line)
+        if setext and previous_text is not None:
+            title_start, title = previous_text
+            headings.append((title_start, line_end, 1 if setext.group(1)[0] == "=" else 2,
+                             title.casefold()))
+            previous_text = None
+        elif line.strip():
+            previous_text = (line_start, line.strip())
+        else:
+            previous_text = None
+        offset = line_end
+
+    headings.sort(key=lambda item: item[0])
+    return headings
+
+
+def _inside_emphasis_section(manuscript: str, position: int) -> bool:
+    """Whether a position belongs to an Abstract/Conclusion Markdown section."""
+    headings = _markdown_headings(manuscript)
+    for index, (start, body_start, level, title) in enumerate(headings):
+        if title not in EMPHASIS_SECTION_TITLES:
+            continue
+        section_end = len(manuscript)
+        for next_heading in headings[index + 1:]:
+            if next_heading[0] > start and next_heading[2] <= level:
+                section_end = next_heading[0]
+                break
+        if body_start <= position < section_end:
+            return True
+    return False
+
+
+def _parse_primary_anchor(value: Optional[str]) -> Optional[Tuple[str, str]]:
+    if value is None:
+        return None
+    match = re.fullmatch(r"(table|figure|text):(\S+)", value, flags=re.IGNORECASE)
+    if not match:
+        raise ClaimMapError("--primary-anchor must be <table|figure|text>:<id>")
+    return match.group(1).lower(), match.group(2)
+
+
 def output_present(manuscript: str, kind: str, ident: str) -> bool:
     """True when authored prose names this table/figure (caption, xref, or header).
 
@@ -484,7 +582,8 @@ def _validate_claim_grammar(manuscript: str) -> None:
         raise ClaimMapError(
             f"malformed claim anchor {match.group(0)!r}: "
             "expected <!-- claim: table|figure|text:<id> --> "
-            "or <!-- claim: table|figure|text:<id> #<claim_id> -->"
+            "with optional #<claim_id>, emphasis=<headline|supporting|exploratory>, "
+            "and prespecified=<yes|no> attributes"
         )
 
 
@@ -852,8 +951,58 @@ def parse_claims(
             "citation_identity": citation,
             "scientific_support": "not_assessed",
             "numerical": numerical,
+            "emphasis": match.group(4).lower() if match.group(4) else None,
+            "prespecified": match.group(5).lower() if match.group(5) else None,
+            "spin_flags": [],
         })
     return claims
+
+
+def apply_spin_checks(
+    claims: List[Dict[str, Any]],
+    manuscript: str,
+    design: str,
+    primary_anchor: Optional[Tuple[str, str]],
+) -> Dict[str, int]:
+    """Add claim-level K21 flags and return their document-level counts."""
+    if design not in ("association", "causal"):
+        raise ClaimMapError("--design must be association or causal")
+
+    matches = parse_claim_matches(manuscript)
+    in_emphasis_section = [
+        _inside_emphasis_section(manuscript, match.start()) for match in matches
+    ]
+    primary_indices = [
+        index for index, claim in enumerate(claims)
+        if primary_anchor is not None
+        and (claim["anchor"]["kind"], claim["anchor"]["id"]) == primary_anchor
+    ]
+    primary_headlined = any(
+        claims[index]["emphasis"] == "headline" for index in primary_indices
+    )
+
+    for index, claim in enumerate(claims):
+        in_section = in_emphasis_section[index]
+        flags: List[str] = []
+        if in_section and claim["emphasis"] == "headline" and claim["prespecified"] == "no":
+            flags.append("headline_not_prespecified")
+        if (
+            in_section
+            and primary_anchor is not None
+            and index in primary_indices
+            and not primary_headlined
+        ):
+            flags.append("primary_not_headlined")
+        if design == "association" and CAUSAL_LANGUAGE_RE.search(claim["text"]):
+            flags.append("causal_language")
+        if in_section and claim["emphasis"] is None:
+            flags.append("emphasis_unset")
+        claim["spin_flags"] = flags
+
+    return {
+        code: sum(code in claim["spin_flags"] for claim in claims)
+        for code in SPIN_FLAG_CODES
+    }
 
 
 def _mask_comments(text: str) -> str:
@@ -892,7 +1041,12 @@ def map_claims(
     plan: Optional[Dict[str, Any]] = None,
     plan_file_sha256: Optional[str] = None,
     plan_hash_alg: Optional[str] = None,
+    design: str = "association",
+    primary_anchor: Optional[str] = None,
 ) -> Dict[str, Any]:
+    if design not in ("association", "causal"):
+        raise ClaimMapError("--design must be association or causal")
+    primary_anchor_key = _parse_primary_anchor(primary_anchor)
     require_schema_version(evidence)
     index = index_evidence(evidence)
     bindings_index: Dict[str, Dict[str, Any]] = {}
@@ -946,6 +1100,7 @@ def map_claims(
         raise ClaimMapError("--bindings requires --results")
 
     claims = parse_claims(manuscript, index, bindings_index, results_ctx)
+    spin_summary = apply_spin_checks(claims, manuscript, design, primary_anchor_key)
     claim_matches = parse_claim_matches(manuscript)
     return {
         "claims": claims,
@@ -959,6 +1114,7 @@ def map_claims(
             "plan_sha256": PLAN_HASH_ALG_FILE,
             "plan_check": plan_hash_alg or "not_checked",
         },
+        "spin_summary": spin_summary,
     }
 
 
@@ -989,6 +1145,16 @@ def main() -> None:
         help=(
             "Optional local plan file; raw sha256-file compared to provenance.plan_sha256"
         ),
+    )
+    parser.add_argument(
+        "--design",
+        choices=("association", "causal"),
+        default="association",
+        help="Study design used for the causal-language spin check",
+    )
+    parser.add_argument(
+        "--primary-anchor",
+        help="Primary claim anchor, e.g. table:2",
     )
     args = parser.parse_args()
 
@@ -1024,6 +1190,8 @@ def main() -> None:
             bindings,
             plan_file_sha256=plan_file_sha256,
             plan_hash_alg=PLAN_HASH_ALG_FILE if plan_file_sha256 else None,
+            design=args.design,
+            primary_anchor=args.primary_anchor,
         )
     except OSError:
         print("ERROR: input could not be read", file=sys.stderr)
