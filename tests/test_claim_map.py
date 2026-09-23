@@ -13,18 +13,33 @@ import pytest
 import claim_map as cm
 
 SCRIPT = "claim_map.py"
+EVIDENCE = "claimmap_unmapped_evidence.json"
 
 
-def _run(run_script, manuscript, evidence):
-    return run_script(
-        SCRIPT,
-        "--manuscript", str(manuscript),
-        "--evidence", str(evidence),
-    )
+def _run(run_script, manuscript, evidence, design=None, primary_anchor=None):
+    args = ["--manuscript", str(manuscript), "--evidence", str(evidence)]
+    if design is not None:
+        args.extend(["--design", design])
+    if primary_anchor is not None:
+        args.extend(["--primary-anchor", primary_anchor])
+    return run_script(SCRIPT, *args)
 
 
 def _load(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _legacy_projection(report):
+    """Remove K21 additions to pin the pre-existing output contract."""
+    projected = {key: value for key, value in report.items() if key != "spin_summary"}
+    projected["claims"] = [
+        {
+            key: value for key, value in claim.items()
+            if key not in {"emphasis", "prespecified", "spin_flags"}
+        }
+        for claim in report["claims"]
+    ]
+    return projected
 
 
 def test_1_normal_mapping_matches_expected_json(run_script, fixtures_dir):
@@ -36,9 +51,8 @@ def test_1_normal_mapping_matches_expected_json(run_script, fixtures_dir):
     )
     expected_path = fixtures_dir / "claimmap_ok_expected.json"
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == expected_path.read_text(encoding="utf-8")
     got = json.loads(proc.stdout)
-    assert got == _load(expected_path)
+    assert _legacy_projection(got) == _load(expected_path)
     # Table/figure name mention used to be status=verified. That was unsafe:
     # naming Table 2 does not compare result_cells. Those claims are unverified
     # until --results/--bindings match a numerical_render. Citation identity is
@@ -65,7 +79,7 @@ def test_2_unknown_pmid_anchor_status(run_script, fixtures_dir):
     expected_path = fixtures_dir / "claimmap_badpmid_expected.json"
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
-    assert got == _load(expected_path)
+    assert _legacy_projection(got) == _load(expected_path)
     assert got["claims"][0]["anchor"] == {"kind": "text", "id": "99999999"}
     assert got["claims"][0]["status"] == "unverified"
     assert got["claims"][0]["sources"] == [
@@ -86,7 +100,7 @@ def test_3_unanchored_effect_estimate_is_unmapped(run_script, fixtures_dir):
     expected_path = fixtures_dir / "claimmap_unmapped_expected.json"
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
-    assert got == _load(expected_path)
+    assert _legacy_projection(got) == _load(expected_path)
     assert got["claims"] == []
     assert len(got["unmapped"]) == 1
     assert "OR" in got["unmapped"][0]["text"]
@@ -103,7 +117,7 @@ def test_4_duplicate_anchor_ids_are_deterministic(run_script, fixtures_dir):
     expected_path = fixtures_dir / "claimmap_dup_expected.json"
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
-    assert got == _load(expected_path)
+    assert _legacy_projection(got) == _load(expected_path)
     anchors = [c["anchor"] for c in got["claims"]]
     assert anchors == [
         {"kind": "table", "id": "2"},
@@ -339,3 +353,137 @@ def test_effect_word_boundaries_skip_unrelated_prose():
         assert cm.EFFECT_RE.search(text) is None, text
         report = cm.map_claims(text, _EMPTY_EVIDENCE)
         assert report["unmapped"] == [], text
+
+
+def test_headline_not_prespecified_flag_and_anchor_attributes(run_script, fixtures_dir, tmp_path):
+    manuscript = tmp_path / "headline.md"
+    manuscript.write_text(
+        "## Abstract\nEstimate was 0.72.\n"
+        "<!-- claim: table:2 #main-result emphasis=headline prespecified=no -->\n",
+        encoding="utf-8",
+    )
+    proc = _run(
+        run_script, manuscript, fixtures_dir / EVIDENCE,
+    )
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    claim = got["claims"][0]
+    assert claim["claim_id"] == "main-result"
+    assert claim["emphasis"] == "headline"
+    assert claim["prespecified"] == "no"
+    assert claim["spin_flags"] == ["headline_not_prespecified"]
+    assert got["spin_summary"]["headline_not_prespecified"] == 1
+
+    manuscript.write_text(
+        "## Abstract\nEstimate was 0.72.\n"
+        "<!-- claim: table:2 emphasis=headline prespecified=yes -->\n",
+        encoding="utf-8",
+    )
+    proc = _run(run_script, manuscript, fixtures_dir / EVIDENCE)
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["claims"][0]["spin_flags"] == []
+    assert got["spin_summary"]["headline_not_prespecified"] == 0
+
+
+def test_primary_anchor_not_headlined_flag_and_negative(run_script, fixtures_dir, tmp_path):
+    manuscript = tmp_path / "primary.md"
+    manuscript.write_text(
+        "## Conclusion\nPrimary estimate was 0.72.\n"
+        "<!-- claim: table:2 emphasis=supporting prespecified=yes -->\n",
+        encoding="utf-8",
+    )
+    proc = _run(
+        run_script, manuscript, fixtures_dir / EVIDENCE, primary_anchor="table:2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["claims"][0]["spin_flags"] == ["primary_not_headlined"]
+    assert got["spin_summary"]["primary_not_headlined"] == 1
+
+    manuscript.write_text(
+        "## Conclusion\nPrimary estimate was 0.72.\n"
+        "<!-- claim: table:2 emphasis=headline prespecified=yes -->\n",
+        encoding="utf-8",
+    )
+    proc = _run(
+        run_script, manuscript, fixtures_dir / EVIDENCE, primary_anchor="table:2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["claims"][0]["spin_flags"] == []
+    assert got["spin_summary"]["primary_not_headlined"] == 0
+
+
+def test_causal_language_design_and_sentence_scope(run_script, fixtures_dir, tmp_path):
+    manuscript = tmp_path / "causal.md"
+    manuscript.write_text(
+        "## Results\nThe intervention reduced readmission.\n"
+        "<!-- claim: table:2 -->\n"
+        "The estimate was 0.72.\n"
+        "<!-- claim: table:3 -->\n",
+        encoding="utf-8",
+    )
+    proc = _run(run_script, manuscript, fixtures_dir / EVIDENCE)
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["claims"][0]["spin_flags"] == ["causal_language"]
+    # A neighboring causal sentence must not flag the sentence bound to table 3.
+    assert got["claims"][1]["spin_flags"] == []
+    assert got["spin_summary"]["causal_language"] == 1
+
+    proc = _run(
+        run_script, manuscript, fixtures_dir / EVIDENCE, design="causal",
+    )
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["claims"][0]["spin_flags"] == []
+    assert got["spin_summary"]["causal_language"] == 0
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["# Abstract", "## 초록", "### Conclusion", "#### Conclusions", "###### 결론"],
+)
+def test_emphasis_unset_tracks_markdown_heading_sections(heading):
+    manuscript = f"{heading}\nEstimate was 0.72.\n<!-- claim: table:2 -->\n"
+    report = cm.map_claims(manuscript, _EMPTY_EVIDENCE)
+    claim = report["claims"][0]
+    assert claim["emphasis"] is None
+    assert claim["prespecified"] is None
+    assert claim["spin_flags"] == ["emphasis_unset"]
+    assert report["spin_summary"]["emphasis_unset"] == 1
+
+
+def test_old_anchor_outside_emphasis_sections_has_nulls_and_no_emphasis_flags():
+    manuscript = "### Methods\nEstimate was 0.72.\n<!-- claim: table:2 -->\n"
+    report = cm.map_claims(manuscript, _EMPTY_EVIDENCE)
+    claim = report["claims"][0]
+    assert claim["emphasis"] is None
+    assert claim["prespecified"] is None
+    assert claim["spin_flags"] == []
+    assert report["spin_summary"] == {
+        "headline_not_prespecified": 0,
+        "primary_not_headlined": 0,
+        "causal_language": 0,
+        "emphasis_unset": 0,
+    }
+
+
+def test_nested_heading_remains_inside_abstract_section():
+    manuscript = (
+        "# Abstract\n"
+        "## Methods\n"
+        "Estimate was 0.72.\n<!-- claim: table:2 -->\n"
+        "# Results\n"
+    )
+    report = cm.map_claims(manuscript, _EMPTY_EVIDENCE)
+    assert report["claims"][0]["spin_flags"] == ["emphasis_unset"]
+
+
+def test_malformed_emphasis_attribute_fails_closed():
+    with pytest.raises(cm.ClaimMapError, match="malformed claim anchor"):
+        cm.map_claims(
+            "Estimate was 0.72. <!-- claim: table:2 emphasis=primary -->",
+            _EMPTY_EVIDENCE,
+        )
