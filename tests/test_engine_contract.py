@@ -951,3 +951,72 @@ def test_legacy_emitter_still_used_when_b_absent():
     })
     assert "coxph(Surv(fu_days, died)" in text
     assert "AUTHORITATIVE" not in text
+
+
+def test_external_engine_is_accepted_only_for_registration():
+    plan = {"engine": "external", "external": {}, "primary_cell": "primary"}
+    assert ac.validate_plan(plan, purpose="register")["engine"] == "external"
+    with pytest.raises(ac.AnalysisContractError, match="external_analysis.py register"):
+        ac.validate_plan(plan, purpose="execute")
+    with pytest.raises(ac.AnalysisContractError, match="external_analysis.py register"):
+        ac.validate_plan(plan, purpose="emit")
+
+
+def _runner_state_project(tmp_path, data_class=None):
+    project = tmp_path / "research"
+    (project / ".system").mkdir(parents=True)
+    (project / "09_data_qc").mkdir()
+    (project / ".system" / "state.json").write_text(json.dumps({
+        "schema_version": 3,
+        **({"data_class": data_class} if data_class is not None else {}),
+        **({"data_provenance": {"source_description": "public test cohort"}}
+           if data_class == "supplied_synthetic" else {}),
+    }), encoding="utf-8")
+    (project / "09_data_qc" / "qc-report.json").write_text('{"has_critical": false}', encoding="utf-8")
+    data_path = tmp_path / "data.csv"
+    data_path.write_text("exposed,event\n0,0\n1,1\n", encoding="utf-8")
+    return project, data_path
+
+
+def test_real_mode_writes_supplied_synthetic_class_and_stdout_watermark(tmp_path, monkeypatch, capsys):
+    project, data_path = _runner_state_project(tmp_path, "supplied_synthetic")
+    monkeypatch.setattr(ar, "check_real_data_gates", lambda state, project_dir: (True, []))
+    monkeypatch.setattr(ar, "_execute_mode", lambda **kwargs: {
+        "source": "real", "execution_status": "complete", "result_cells": {},
+    })
+    monkeypatch.setattr(sys, "argv", [
+        "analysis_runner.py", "--mode", "real", "--project-dir", str(project), "--data-path", str(data_path),
+    ])
+    ar.main()
+    results = json.loads((project / "10_analysis" / "real_results" / "results.json").read_text(encoding="utf-8"))
+    watermark = "SYNTHETIC/PUBLIC DATA — provenance: public test cohort"
+    assert results["data_class"] == "supplied_synthetic"
+    assert results["watermark"] == watermark
+    assert watermark in capsys.readouterr().out
+    assert results["results_sha256"] == ac.sha256_text(ac.canonical_dumps({
+        key: value for key, value in results.items() if key != "results_sha256"
+    }))
+
+
+def test_real_mode_legacy_null_class_defaults_to_real_and_generated_fake_refuses(tmp_path, monkeypatch, capsys):
+    project, data_path = _runner_state_project(tmp_path)
+    monkeypatch.setattr(ar, "check_real_data_gates", lambda state, project_dir: (True, []))
+    monkeypatch.setattr(ar, "_execute_mode", lambda **kwargs: {
+        "source": "real", "execution_status": "complete", "result_cells": {},
+    })
+    monkeypatch.setattr(sys, "argv", [
+        "analysis_runner.py", "--mode", "real", "--project-dir", str(project), "--data-path", str(data_path),
+    ])
+    ar.main()
+    results = json.loads((project / "10_analysis" / "real_results" / "results.json").read_text(encoding="utf-8"))
+    assert results["data_class"] == "real"
+
+    fake_project, fake_data = _runner_state_project(tmp_path / "fake", "generated_fake")
+    monkeypatch.setattr(ar, "_execute_mode", lambda **kwargs: pytest.fail("generated_fake must be refused"))
+    monkeypatch.setattr(sys, "argv", [
+        "analysis_runner.py", "--mode", "real", "--project-dir", str(fake_project), "--data-path", str(fake_data),
+    ])
+    with pytest.raises(SystemExit) as exc:
+        ar.main()
+    assert exc.value.code == 1
+    assert "generated_fake" in capsys.readouterr().err
