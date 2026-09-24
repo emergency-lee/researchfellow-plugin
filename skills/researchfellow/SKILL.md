@@ -92,7 +92,9 @@ Table/Figure formatting, 통계 코드 작성, 문법 교정, 보고지침 항�
 
 연구자의 의도를 바꾸는 핵심 결정. 추천은 가능하지만 확인 없이 확정하지 않는다
 (P4, **질문 하나에 결정 하나** — 연구 질문·primary·추론 방식을 한 질문에 묶지 않는다.
-기록 시 `--question-ref`를 붙이면 묶인 C 결정이 `level_c_bundled` 경고로 남는다).
+모든 C 기록에 그 질문의 `--question-ref`를 붙인다 — 같은 질문에서 나온 C 결정이 둘 이상이면
+`level_c_bundled` 경고로 남는다. question_ref 없이 기록하면 같은 초·같은 source로 추정하므로,
+따로 물은 결정을 한꺼번에 기록할 때 오탐이 난다).
 
 반드시 확인: 연구 질문 · causal/association · primary outcome · comparator ·
 time zero · estimand · 주요 eligibility · protocol · SAP primary · 결과 후

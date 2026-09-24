@@ -296,6 +296,8 @@ gate. Missing deliberation surfaces as a warning or an open item, never a block.
   "field", "superseded_ancestor", "newer_decision"}]}`: a decision needs reconfirmation when
   any id in its `because` has a later record for the same field (the ancestor was
   superseded) and the decision's own field has no record after that newer ancestor record.
+  A decision is never its own superseder, and a decision citing an earlier record of its own
+  field is that field's replacement, not stale (corrected after review).
   Exit 0 always. `progress_renderer` (PROGRESS.md and `table`) prints
   `Decisions to reconfirm: N` when N > 0.
 
@@ -337,8 +339,11 @@ of a decision with a falsification, else exit 1. `decision_tool.py check` output
 whose `check_at_step` ≤ the highest step with status `in_progress`/`completed` in state and
 that have no `falsification_review`. This never changes check's exit code.
 `triggered` is not a post-hoc change by itself; the actual changed decision is recorded as
-usual and `check` treats it as a pre-committed change (not a P7 post-hoc primary change) when
-its `because` contains the `falsification_review` id whose chosen is `triggered`.
+usual and `check` treats it as a pre-committed change (not a P7 post-hoc primary change) only
+when its `because` contains a `falsification_review` with chosen `triggered` whose target
+decision (a) has the same field, (b) is level C and (c) was recorded before T0. Unknown T0 →
+no exemption. (Corrected 2026-09-24 after review: the first wording let any triggered review
+exempt any later change.)
 
 ## K17. Reviewer objections (I12)
 
@@ -387,7 +392,11 @@ New `scripts/spec_grid.py`:
 - `run --project-dir P --data-path <csv> [--mode real|synthetic]` — runs every spec;
   `real` uses the same `check_real_data_gates` as the runner; writes
   `research/10_analysis/spec-grid-results.json` (spec key, estimate, CI, N, status) and
-  refuses when spec-grid.json's hash changed after declaration.
+  refuses when spec-grid.json's hash changed after declaration. `declare` also appends audit
+  `SPEC_GRID_DECLARED {grid_sha256}`; `run` requires the recomputed hash to equal the latest
+  such audit hash, declared before any known real-result time (the embedded hash alone can be
+  re-sealed). Declaration is refused when real results exist wherever the judge finds them,
+  including the legacy `analysis/real/results.json` (corrected after review).
 - `position --project-dir P` — markdown: primary estimate, its rank among estimable specs,
   min/median/max, count of specs whose CI excludes the null, and a one-line sentence.
 No p-values.
@@ -401,12 +410,17 @@ headline|supporting|exploratory, `prespecified` ∈ yes|no). Old anchors stay va
 `spin_flags: [...]`; top-level `spin_summary: {code: count}`. New optional CLI
 `--design association|causal` (default association) and `--primary-anchor table:2`.
 Flags:
-- `headline_not_prespecified` — emphasis=headline and prespecified=no.
+- `headline_not_prespecified` — emphasis=headline and prespecified=no (any section).
 - `primary_not_headlined` — `--primary-anchor` given and no headline claim uses that anchor.
 - `causal_language` — design association and the claim sentence contains a causal verb from
   a fixed lexicon (en: reduce(d|s), prevent(ed|s), cause(d|s), improve(d|s), led to, lowers?,
-  effect of, protective; ko: 감소시, 예방, 유발, 개선시, 효과가 있, 낮추). Word-boundary for en.
+  effect of, protective; ko: 감소시, 예방했/예방하였/예방한다/예방 효과, 유발했/유발하였/유발한다/유발하는,
+  개선시, 효과가 있, 낮추). Word-boundary for en, excluding "lower bound/limit/quartile/confidence"
+  and "prevent confounding/bias"; Korean stems must follow start, whitespace or punctuation
+  (corrected after review: substrings such as 고유발현, 비예방적 were flagged).
 - `emphasis_unset` — claim inside Abstract or Conclusion(s) section without emphasis.
+- document-level `document_flags: ["primary_anchor_missing"]` when `--primary-anchor` is given
+  and no claim uses it (added after host verification).
 Existing output fields and statuses unchanged.
 
 ## Ownership (part 2)
