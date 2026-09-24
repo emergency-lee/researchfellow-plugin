@@ -38,6 +38,7 @@ from analysis_contract import (
     validate_plan,
 )
 try:
+    import state_tool
     from state_tool import check_real_data_gates, detect_schema
     from rf_paths import (
         resolve_analysis_output_dir,
@@ -48,6 +49,7 @@ try:
         resolve_state_path,
     )
 except ImportError:  # pragma: no cover - fallback to legacy gates.json path
+    state_tool = None
     check_real_data_gates = None
     detect_schema = None
     resolve_analysis_output_dir = None
@@ -665,18 +667,21 @@ def _carries_synthetic_watermark(data_path: str) -> bool:
     """True when the input carries synth_builder's in-band watermark. Real-data
     analysis refuses such input outright (guardrail #1, enforced in code)."""
     try:
-        if data_path.endswith(".json"):
-            with open(data_path) as f:
+        if data_path.lower().endswith(".json"):
+            with open(data_path, encoding="utf-8-sig") as f:
                 data = json.load(f)
             if isinstance(data, dict):
                 if data.get("is_synthetic"):
                     return True
                 records = data.get("records") or data.get("survival_records") or []
                 return bool(records and isinstance(records[0], dict) and records[0].get("is_synthetic"))
+            if isinstance(data, list):
+                return bool(data and isinstance(data[0], dict) and data[0].get("is_synthetic"))
             return False
-        with open(data_path, encoding="utf-8", errors="replace") as f:
+        with open(data_path, encoding="utf-8-sig", errors="replace") as f:
             header = f.readline()
-        return "is_synthetic" in [c.strip().strip('"') for c in header.split(",")]
+        headers = [c.strip().strip('"').strip("'").strip().casefold() for c in header.split(",")]
+        return "is_synthetic" in headers
     except OSError:
         return False
 
@@ -822,7 +827,28 @@ def run_real(
                 print("ERROR: State integrity violations block real analysis. "
                       "Run state_tool.py validate and repair before retrying.", file=sys.stderr)
             else:
-                print(f"ERROR: Missing required real-data gate approvals: {missing}", file=sys.stderr)
+                detail = ""
+                if state_tool is not None:
+                    try:
+                        gate_report, _gate_exit = state_tool.do_gate_check(
+                            state, "real-analysis", project_dir,
+                        )
+                    except (TypeError, AttributeError, ValueError):
+                        gate_report = {}
+                    problems = gate_report.get("gate_problems", []) if isinstance(gate_report, dict) else []
+                    labels = [
+                        f"{item.get('gate')}:{item.get('reason')}"
+                        for item in problems
+                        if isinstance(item, dict)
+                        and isinstance(item.get("gate"), str)
+                        and isinstance(item.get("reason"), str)
+                    ]
+                    if labels:
+                        detail = f" (gate problems: {', '.join(labels)})"
+                print(
+                    f"ERROR: Missing required real-data gate approvals: {missing}{detail}",
+                    file=sys.stderr,
+                )
             sys.exit(1)
     elif os.path.exists(gates_path):
         try:

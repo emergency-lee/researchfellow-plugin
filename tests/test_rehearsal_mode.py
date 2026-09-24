@@ -52,6 +52,16 @@ def test_watermark_detection_shapes(tmp_path):
     assert ar._carries_synthetic_watermark(str(j3)) is False
 
 
+def test_watermark_detection_handles_bom_case_and_top_level_json_array(tmp_path):
+    csv_path = tmp_path / "bom.csv"
+    csv_path.write_bytes(b"\xef\xbb\xbf\" Is_Synthetic \" ,x,y\n1,1,1\n")
+    assert ar._carries_synthetic_watermark(str(csv_path)) is True
+
+    array_path = tmp_path / "records-array.json"
+    array_path.write_text(json.dumps([{"is_synthetic": True}, {"x": 1}]), encoding="utf-8")
+    assert ar._carries_synthetic_watermark(str(array_path)) is True
+
+
 @requires_stats_stack
 def test_rehearsal_runs_without_gates_and_stays_in_rehearsal_tree(tmp_path, run_script):
     project_dir = tmp_path / ".research"

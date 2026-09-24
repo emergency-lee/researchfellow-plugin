@@ -83,6 +83,85 @@ def test_declare_refuses_when_state_registers_real_results(tmp_path):
     assert not (project / "10_analysis" / "spec-grid.json").exists()
 
 
+def test_declare_refuses_legacy_real_results_location_seen_by_state_tool(tmp_path):
+    project = tmp_path / "research"
+    legacy_results = project / "analysis" / "real" / "results.json"
+    legacy_results.parent.mkdir(parents=True)
+    legacy_results.write_text("{}", encoding="utf-8")
+    grid = _write_grid(tmp_path)
+
+    status = _declare(project, grid)
+
+    assert status == 2
+    assert not (project / "10_analysis" / "spec-grid.json").exists()
+
+
+def test_declare_appends_spec_grid_hash_to_audit(tmp_path):
+    project = tmp_path / "research"
+    project.mkdir()
+    grid = _write_grid(tmp_path)
+
+    assert _declare(project, grid) == 0
+
+    declared = json.loads((project / "10_analysis" / "spec-grid.json").read_text(encoding="utf-8"))
+    events = [
+        json.loads(line)
+        for line in (project / ".system" / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+        if line
+    ]
+    assert events[-1]["event"] == "SPEC_GRID_DECLARED"
+    assert events[-1]["details"] == {"grid_sha256": declared["grid_sha256"]}
+    assert events[-1]["timestamp"] == declared["declared_at"]
+
+
+def test_run_refuses_resealed_grid_hash_not_matching_latest_audit(tmp_path):
+    project = tmp_path / "research"
+    project.mkdir()
+    grid = _write_grid(tmp_path)
+    assert _declare(project, grid) == 0
+    declared_path = project / "10_analysis" / "spec-grid.json"
+    declared = json.loads(declared_path.read_text(encoding="utf-8"))
+    declared["dimensions"]["notes"] = ["resealed"]
+    body = {key: value for key, value in declared.items() if key != "grid_sha256"}
+    declared["grid_sha256"] = spec_grid._sha256_json(body)
+    declared_path.write_text(json.dumps(declared), encoding="utf-8")
+    data = _write_data(tmp_path / "synthetic-resealed.csv")
+
+    status = spec_grid.main([
+        "run", "--project-dir", str(project), "--data-path", str(data), "--mode", "synthetic",
+    ])
+
+    assert status == 2
+    assert not (project / "10_analysis" / "spec-grid-results.json").exists()
+
+
+def test_run_refuses_declaration_recorded_after_real_result_time(tmp_path):
+    project = tmp_path / "research"
+    project.mkdir()
+    grid = _write_grid(tmp_path)
+    assert _declare(project, grid) == 0
+    (project / ".system").mkdir(exist_ok=True)
+    (project / ".system" / "state.json").write_text(json.dumps({
+        "artifacts": {
+            "real_results": {
+                "validity": "valid",
+                "verified_at": "2020-01-01T00:00:00Z",
+            },
+        },
+    }), encoding="utf-8")
+    results = project / "10_analysis" / "real_results" / "results.json"
+    results.parent.mkdir(parents=True)
+    results.write_text("{}", encoding="utf-8")
+    data = _write_data(tmp_path / "synthetic-after-results.csv")
+
+    status = spec_grid.main([
+        "run", "--project-dir", str(project), "--data-path", str(data), "--mode", "synthetic",
+    ])
+
+    assert status == 2
+    assert not (project / "10_analysis" / "spec-grid-results.json").exists()
+
+
 def test_declare_enforces_32_spec_cap_without_writing(tmp_path, capsys):
     project = tmp_path / "research"
     project.mkdir()

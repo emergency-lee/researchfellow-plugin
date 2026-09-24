@@ -136,6 +136,21 @@ def test_stale_detects_superseded_ancestor_and_reconfirmation_clears_it(tmp_path
     assert json.loads(cleared.stdout) == {"needs_reconfirm": []}
 
 
+def test_stale_own_field_replacement_is_not_reconfirm(tmp_path, run_script):
+    project = _project(tmp_path)
+    first = _record(run_script, project, field="estimand", chosen="ATE")
+    assert first.returncode == 0, first.stdout
+    replacement = _record(
+        run_script, project, field="estimand", chosen="ATT",
+        extra=("--because", "d-0001"),
+    )
+    assert replacement.returncode == 0, replacement.stdout
+
+    stale = run_script(DECISION, "stale", "--project-dir", str(project))
+    assert stale.returncode == 0, stale.stdout
+    assert json.loads(stale.stdout) == {"needs_reconfirm": []}
+
+
 def test_prior_storage_skip_conflict_and_changed_after_reveal_normalization(tmp_path, run_script):
     project = _project(tmp_path)
     same = _record(
@@ -264,7 +279,10 @@ def test_falsification_due_review_and_triggered_change_precommit(tmp_path, run_s
     assert json.loads(after_review.stdout)["falsification_due"] == []
 
     records = _read_jsonl(project / ".system" / "decisions.jsonl")
-    records[0].update({"at": "2019-01-01T00:00:00Z", "field": "primary_outcome", "chosen": "A"})
+    records[0].update({
+        "at": "2019-01-01T00:00:00Z", "field": "primary_outcome",
+        "chosen": "A", "level": "C",
+    })
     records[1].update({"at": "2021-01-01T00:00:00Z"})
     changed = {
         **records[0], "id": "d-0003", "at": "2021-01-02T00:00:00Z", "step": 11,
@@ -277,6 +295,81 @@ def test_falsification_due_review_and_triggered_change_precommit(tmp_path, run_s
     precommitted = run_script(DECISION, "check", "--project-dir", str(project))
     assert precommitted.returncode == 0, precommitted.stdout
     assert json.loads(precommitted.stdout)["ok"] is True
+
+
+def test_triggered_review_does_not_exempt_level_a_other_field_change(tmp_path, run_script):
+    state = {
+        "project_name": "strict-falsification",
+        "steps": {}, "gates": {},
+        "artifacts": {"real_results": {
+            "path": "10_analysis/real_results/results.json",
+            "validity": "valid",
+            "verified_at": "2020-01-01T00:00:00Z",
+        }},
+    }
+    project = _project(tmp_path, state=state)
+    target = _record(
+        run_script, project, field="caption", chosen="original caption", level="A",
+        extra=("--falsify", "The caption is inconsistent with the figure."),
+    )
+    assert target.returncode == 0, target.stdout
+    review = run_script(
+        DECISION, "record", "--project-dir", str(project), "--source", "user",
+        "--kind", "falsification_review", "--because", "d-0001",
+        "--chosen", "triggered", "--rationale", "Observed inconsistency.",
+    )
+    assert review.returncode == 0, review.stdout
+    changed = _record(
+        run_script, project, field="primary_analysis", chosen="cox_model", level="B",
+        step=11, extra=("--because", "d-0002"),
+    )
+    assert changed.returncode == 0, changed.stdout
+
+    records = _read_jsonl(project / ".system" / "decisions.jsonl")
+    records[0]["at"] = "2019-01-01T00:00:00Z"
+    records[1]["at"] = "2020-01-02T00:00:00Z"
+    records[2]["at"] = "2020-02-01T00:00:00Z"
+    (project / ".system" / "decisions.jsonl").write_text(
+        "".join(json.dumps(item) + "\n" for item in records), encoding="utf-8",
+    )
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+    assert checked.returncode == 2, checked.stdout
+    assert "d-0003" in json.loads(checked.stdout)["decisions"]
+
+
+def test_triggered_review_does_not_exempt_when_t0_is_unknown(tmp_path, run_script):
+    state = {
+        "project_name": "unknown-t0-falsification",
+        "steps": {}, "gates": {},
+        "artifacts": {"real_results": {
+            "path": "10_analysis/real_results/results.json",
+            "validity": "valid",
+        }},
+    }
+    project = _project(tmp_path, state=state)
+    target = _record(
+        run_script, project, field="primary_analysis", chosen="cox_model", level="C",
+        extra=("--falsify", "The primary model fails diagnostics."),
+    )
+    assert target.returncode == 0, target.stdout
+    review = run_script(
+        DECISION, "record", "--project-dir", str(project), "--source", "user",
+        "--kind", "falsification_review", "--because", "d-0001",
+        "--chosen", "triggered", "--rationale", "Diagnostics failed.",
+    )
+    assert review.returncode == 0, review.stdout
+    changed = _record(
+        run_script, project, field="primary_analysis", chosen="robust_cox", level="C",
+        step=11, extra=("--because", "d-0002"),
+    )
+    assert changed.returncode == 0, changed.stdout
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+    assert checked.returncode == 2, checked.stdout
+    payload = json.loads(checked.stdout)
+    assert payload["reason"] == "t0_unknown"
+    assert "d-0003" in payload["decisions"]
 
 
 def test_falsification_review_validates_target_and_review_choice(tmp_path, run_script):

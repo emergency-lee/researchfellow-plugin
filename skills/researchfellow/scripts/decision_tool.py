@@ -283,9 +283,16 @@ def find_stale_decisions(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             ancestor_field = ancestor.get("field")
             if not isinstance(ancestor_field, str):
                 continue
+            # A decision that cites an earlier decision for its own field is
+            # itself the replacement for that field, rather than a downstream
+            # decision that needs reconfirmation.
+            if decision_field == ancestor_field and decision_index > ancestor_index:
+                continue
             superseders = [
                 index for index in decision_indices
-                if index > ancestor_index and ordered[index].get("field") == ancestor_field
+                if index > ancestor_index
+                and index != decision_index
+                and ordered[index].get("field") == ancestor_field
             ]
             if not superseders:
                 continue
@@ -312,18 +319,48 @@ def find_stale_decisions(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return stale
 
 
-def _triggered_review_ids(records: List[Dict[str, Any]]) -> set[str]:
-    return {
-        record["id"]
+def _eligible_triggered_review_fields(
+    records: List[Dict[str, Any]], t0: datetime,
+) -> Dict[str, str]:
+    """Map triggered reviews to their qualifying pre-T0 Level C decision field."""
+    decisions_by_id = {
+        record.get("id"): record
         for record in records
-        if record.get("kind") == "falsification_review"
-        and record.get("chosen") == "triggered"
-        and isinstance(record.get("id"), str)
+        if record.get("kind") == "decision" and isinstance(record.get("id"), str)
     }
+    fields: Dict[str, str] = {}
+    for review in records:
+        review_id = review.get("id")
+        targets = _because_ids(review)
+        if (
+            review.get("kind") != "falsification_review"
+            or review.get("chosen") != "triggered"
+            or not isinstance(review_id, str)
+            or len(targets) != 1
+        ):
+            continue
+        target = decisions_by_id.get(targets[0])
+        if not isinstance(target, dict) or target.get("level") != "C":
+            continue
+        field = target.get("field")
+        target_at = _parse_iso(target.get("at"))
+        if (
+            target.get("kind") != "decision"
+            or not isinstance(field, str)
+            or not isinstance(target.get("falsification"), dict)
+            or target_at is None
+            or target_at >= t0
+        ):
+            continue
+        fields[review_id] = field
+    return fields
 
 
-def _is_triggered_precommit(record: Dict[str, Any], triggered_review_ids: set[str]) -> bool:
-    return any(ref in triggered_review_ids for ref in _because_ids(record))
+def _has_eligible_triggered_review(record: Dict[str, Any], review_fields: Dict[str, str]) -> bool:
+    field = record.get("field")
+    return isinstance(field, str) and any(
+        review_fields.get(reference) == field for reference in _because_ids(record)
+    )
 
 
 def _falsification_due(records: List[Dict[str, Any]], state: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -737,7 +774,7 @@ def cmd_show(args: argparse.Namespace) -> None:
         lines.extend(["", "### Objections", "", *objection_lines])
 
     audit = _read_jsonl(resolve_system_file(args.project_dir, "audit"))
-    bundle_lines: List[str] = []
+    bundle_groups: List[Tuple[Tuple[str, ...], set[str], Any]] = []
     for event in audit:
         if event.get("event") != "DECISION_BUNDLE_WARNED":
             continue
@@ -751,8 +788,20 @@ def cmd_show(args: argparse.Namespace) -> None:
         safe_ids = [item for item in decision_ids if isinstance(item, str) and DECISION_ID_RE.fullmatch(item)]
         if not safe_ids:
             continue
+        ids = tuple(dict.fromkeys(safe_ids))
+        ids_set = set(ids)
+        if any(existing_set == ids_set for _existing_ids, existing_set, _step in bundle_groups):
+            continue
+        bundle_groups.append((ids, ids_set, step))
+    maximal_groups = [
+        (ids, step)
+        for ids, ids_set, step in bundle_groups
+        if not any(ids_set < other_set for _other_ids, other_set, _other_step in bundle_groups)
+    ]
+    bundle_lines: List[str] = []
+    for ids, step in maximal_groups:
         step_label = f" (Step {_markdown_cell(step)})" if step is not None else ""
-        bundle_lines.append(f"- Level C bundle warning{step_label}: {', '.join(safe_ids)}")
+        bundle_lines.append(f"- Level C bundle warning{step_label}: {', '.join(ids)}")
     if bundle_lines:
         lines.extend(["", *bundle_lines])
     print("\n".join(lines))
@@ -857,11 +906,11 @@ def _post_hoc_ids(records: List[Dict[str, Any]], t0: datetime) -> List[str]:
     knowledge_check records never count.
     """
     by_field: Dict[str, List[Dict[str, Any]]] = {}
-    triggered_reviews = _triggered_review_ids(records)
+    triggered_review_fields = _eligible_triggered_review_fields(records, t0)
     for record in records:
         if record.get("kind") != "decision":
             continue
-        if _is_triggered_precommit(record, triggered_reviews):
+        if _has_eligible_triggered_review(record, triggered_review_fields):
             continue
         field = record.get("field")
         if field not in POST_HOC_FIELDS:
@@ -890,11 +939,8 @@ def _post_hoc_ids(records: List[Dict[str, Any]], t0: datetime) -> List[str]:
 
 def _scientific_decision_records(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     scientific: List[Dict[str, Any]] = []
-    triggered_reviews = _triggered_review_ids(records)
     for record in records:
         if record.get("kind") != "decision":
-            continue
-        if _is_triggered_precommit(record, triggered_reviews):
             continue
         field = record.get("field")
         if field in COSMETIC_FIELDS:
@@ -908,9 +954,9 @@ def cmd_check(args: argparse.Namespace) -> None:
     _require_project_dir(args.project_dir)
     state = _load_state(args.project_dir)
     records = _read_jsonl(_decisions_path(args.project_dir))
+    t0, t0_reason = _resolve_t0(state, args.project_dir)
     scientific = _scientific_decision_records(records)
     falsification_due = _falsification_due(records, state)
-    t0, t0_reason = _resolve_t0(state, args.project_dir)
     if t0 is None:
         if t0_reason == "t0_unknown" and scientific:
             ids = [item["id"] for item in scientific if isinstance(item.get("id"), str)]

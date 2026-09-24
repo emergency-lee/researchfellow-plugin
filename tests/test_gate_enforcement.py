@@ -246,6 +246,27 @@ def test_real_existing_state_blocks_when_shared_validation_unavailable(tmp_path,
     assert "traceback" not in err
 
 
+def test_real_gate_refusal_reports_gate_problem_reasons(tmp_path, fixtures_dir, monkeypatch, capsys):
+    import analysis_runner as ar
+
+    proj = _project(tmp_path, fixtures_dir, "v2_gates_approved", with_qc=True, has_critical=False)
+    monkeypatch.setattr(ar, "check_real_data_gates", lambda state, project_dir: (False, ["gate.qc"]))
+    monkeypatch.setattr(
+        ar.state_tool,
+        "do_gate_check",
+        lambda state, for_what, project_dir: ({
+            "gate_problems": [{"gate": "gate.qc", "reason": "provenance_missing"}],
+        }, 2),
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        ar.run_real(str(proj), str(proj / "data.csv"), "v0.1")
+
+    assert exc.value.code == 1
+    error = capsys.readouterr().err
+    assert "gate.qc:provenance_missing" in error
+
+
 def test_real_no_state_legacy_gates_json_still_accepted(run_script, tmp_path):
     """Genuinely absent state still accepts well-formed approved gates.json."""
     (tmp_path / "data.csv").write_text(_SAMPLE_CSV)

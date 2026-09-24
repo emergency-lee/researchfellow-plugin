@@ -438,6 +438,73 @@ def test_causal_language_design_and_sentence_scope(run_script, fixtures_dir, tmp
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
     assert got["claims"][0]["spin_flags"] == []
+
+
+def test_causal_lexicon_boundaries_and_headline_flag_apply_in_any_section(run_script, fixtures_dir, tmp_path):
+    manuscript = tmp_path / "lexicon-boundaries.md"
+    manuscript.write_text(
+        "## Methods\n"
+        "We adjusted to prevent confounding; the exposure was associated with the outcome.\n"
+        "<!-- claim: text:1 -->\n"
+        "## Results\n"
+        "고유발현은 노출과 연관되었다.\n<!-- claim: text:2 -->\n"
+        "비예방적 항생제는 결과와 연관되었다.\n<!-- claim: text:3 -->\n"
+        "The lower bound of the CI was 0.72.\n<!-- claim: text:4 -->\n"
+        "## Discussion\n"
+        "The estimate was 0.72.\n"
+        "<!-- claim: text:5 emphasis=headline prespecified=no -->\n",
+        encoding="utf-8",
+    )
+
+    proc = _run(run_script, manuscript, fixtures_dir / EVIDENCE)
+
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert [claim["spin_flags"] for claim in got["claims"]] == [
+        [], [], [], [], ["headline_not_prespecified"],
+    ]
+    assert got["spin_summary"]["causal_language"] == 0
+    assert got["spin_summary"]["headline_not_prespecified"] == 1
+
+
+@pytest.mark.parametrize("sentence", [
+    "the lower bound of the CI",
+    "the lower limit of the interval",
+    "the lower quartile of the sample",
+    "the lower confidence limit",
+    "to prevent bias",
+    "We adjusted to prevent confounding; the exposure was associated with the outcome.",
+])
+def test_causal_lexicon_excludes_noncausal_phrases(sentence):
+    assert cm._contains_causal_language(sentence) is False
+
+
+@pytest.mark.parametrize("token", [
+    "reduce", "reduced", "reduces", "prevent", "prevented", "prevents",
+    "cause", "caused", "causes", "improve", "improved", "improves",
+    "led to", "lower", "lowers", "lowered", "effect of", "protective",
+    "감소시", "예방했", "예방하였", "예방한다", "예방 효과", "예방효과",
+    "유발했", "유발하였", "유발한다", "유발하는", "개선시", "효과가 있", "낮추",
+])
+def test_causal_lexicon_matches_declared_tokens(token):
+    assert cm._contains_causal_language(f"{token} the outcome") is True
+
+
+def test_primary_anchor_missing_is_document_flag(run_script, fixtures_dir, tmp_path):
+    manuscript = tmp_path / "missing-primary-anchor.md"
+    manuscript.write_text(
+        "The primary estimate was 0.72.\n<!-- claim: table:3 -->\n",
+        encoding="utf-8",
+    )
+
+    proc = _run(
+        run_script, manuscript, fixtures_dir / EVIDENCE, primary_anchor="table:2",
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["document_flags"] == ["primary_anchor_missing"]
+    assert got["spin_summary"]["primary_anchor_missing"] == 1
     assert got["spin_summary"]["causal_language"] == 0
 
 

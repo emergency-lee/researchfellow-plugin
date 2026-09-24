@@ -160,3 +160,27 @@ def test_show_outputs_masked_markdown_and_bundle_warning(tmp_path, run_script):
     empty_show = run_script(DECISION, "show", "--project-dir", str(empty))
     assert empty_show.returncode == 0
     assert "| id | step | level | field | chosen | source | at |" in empty_show.stdout
+
+
+def test_show_reports_incremental_level_c_bundle_once_as_maximal_group(tmp_path, run_script):
+    project = _project(tmp_path)
+    for field, chosen in (
+        ("primary_outcome", "mortality"),
+        ("comparator", "usual_care"),
+        ("time_zero", "admission"),
+    ):
+        recorded = _record(
+            run_script, project, field=field, chosen=chosen, level="C",
+            step=5, question_ref="protocol_bundle",
+        )
+        assert recorded.returncode == 0, recorded.stdout
+
+    shown = run_script(DECISION, "show", "--project-dir", str(project))
+    assert shown.returncode == 0, shown.stderr
+    bundle_lines = [
+        line for line in shown.stdout.splitlines()
+        if line.startswith("- Level C bundle warning")
+    ]
+    assert bundle_lines == [
+        "- Level C bundle warning (Step 5): d-0001, d-0002, d-0003",
+    ]

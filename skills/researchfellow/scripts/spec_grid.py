@@ -85,9 +85,97 @@ def _state_registers_real_results(project_dir: str) -> bool:
 
 
 def _declaration_blocked(project_dir: str) -> bool:
-    if _has_results_file(project_dir):
+    if _has_results_file(project_dir) or state_tool._first_existing_file(project_dir, "real_results") is not None:
         return True
     return _state_registers_real_results(project_dir)
+
+
+def _append_jsonl(path: str, record: Mapping[str, Any]) -> None:
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    prefix = ""
+    if os.path.isfile(path) and os.path.getsize(path):
+        with open(path, "rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                prefix = "\n"
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(prefix + json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _read_jsonl(path: str) -> List[Dict[str, Any]]:
+    events: List[Dict[str, Any]] = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    events.append(value)
+    except (OSError, UnicodeError):
+        pass
+    return events
+
+
+def _parse_timestamp(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _latest_grid_declaration(project_dir: str) -> Optional[Dict[str, Any]]:
+    latest = None
+    for event in _read_jsonl(os.path.join(project_dir, ".system", "audit.jsonl")):
+        if event.get("event") == "SPEC_GRID_DECLARED":
+            latest = event
+    return latest
+
+
+def _real_result_times(project_dir: str) -> List[datetime]:
+    times: List[datetime] = []
+    state = state_tool.load_state(project_dir)
+    artifacts = state.get("artifacts") if isinstance(state, dict) else None
+    real_results = artifacts.get("real_results") if isinstance(artifacts, dict) else None
+    verified_at = real_results.get("verified_at") if isinstance(real_results, dict) else None
+    parsed_verified = _parse_timestamp(verified_at)
+    if parsed_verified is not None:
+        times.append(parsed_verified)
+    results_path = state_tool._first_existing_file(project_dir, "real_results")
+    if results_path is not None:
+        try:
+            times.append(datetime.fromtimestamp(os.path.getmtime(results_path), tz=timezone.utc))
+        except OSError:
+            pass
+    return times
+
+
+def _verify_audited_declaration(project_dir: str, grid: Mapping[str, Any]) -> bool:
+    event = _latest_grid_declaration(project_dir)
+    details = event.get("details") if isinstance(event, dict) else None
+    audited_hash = details.get("grid_sha256") if isinstance(details, dict) else None
+    if audited_hash != grid.get("grid_sha256"):
+        print("ERROR: spec-grid hash does not match the latest SPEC_GRID_DECLARED audit event.", file=sys.stderr)
+        return False
+
+    result_times = _real_result_times(project_dir)
+    if result_times:
+        declared_at = _parse_timestamp(event.get("timestamp"))
+        if declared_at is None or any(declared_at >= result_time for result_time in result_times):
+            print("ERROR: SPEC_GRID_DECLARED audit event is not earlier than all real result times.", file=sys.stderr)
+            return False
+    return True
 
 
 def _validate_grid_input(raw: Any) -> Tuple[str, Dict[str, List[Any]], Dict[str, Any]]:
@@ -209,6 +297,15 @@ def declare(project_dir: str, grid_arg: str) -> int:
     payload["grid_sha256"] = _sha256_json(payload)
     output_path = _grid_path(project_dir)
     analysis_runner._atomic_write_json(output_path, payload)
+    try:
+        _append_jsonl(os.path.join(project_dir, ".system", "audit.jsonl"), {
+            "timestamp": payload["declared_at"],
+            "event": "SPEC_GRID_DECLARED",
+            "details": {"grid_sha256": payload["grid_sha256"]},
+        })
+    except OSError:
+        print("ERROR: could not append SPEC_GRID_DECLARED audit event.", file=sys.stderr)
+        return 1
     print(f"Declared {len(specs)} specifications. grid_sha256={payload['grid_sha256']}")
     return 0
 
@@ -372,6 +469,8 @@ def run(project_dir: str, data_path: str, mode: str = "real") -> int:
     grid = _load_declared_grid(project_dir)
     if grid is None:
         return 1
+    if not _verify_audited_declaration(project_dir, grid):
+        return 2
 
     state: Optional[dict] = None
     data_class = "real"

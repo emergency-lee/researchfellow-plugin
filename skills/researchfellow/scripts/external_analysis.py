@@ -30,15 +30,29 @@ def _project_path(project_dir: Path, raw_path: Any, what: str) -> Path:
     if not isinstance(raw_path, str) or not raw_path.strip():
         raise ac.AnalysisContractError(f"{what} path is required")
     candidate = Path(raw_path.strip()).expanduser()
+    if ".." in candidate.parts:
+        raise ac.AnalysisContractError(f"{what} path must not contain '..' or symlinks")
     if candidate.is_absolute():
-        return candidate.resolve()
-    # Most plans use paths relative to research/. Also accept the brief's
-    # project-root-relative paths (the directory containing research/).
-    candidates = [project_dir / candidate, project_dir.parent / candidate]
-    for path in candidates:
-        if path.is_file():
-            return path.resolve()
-    return candidates[0].resolve()
+        normalized = Path(os.path.abspath(str(candidate)))
+    else:
+        # Metadata paths are relative only to the project root, the parent of
+        # research/. The research-first fallback can bind different evidence.
+        normalized = Path(os.path.abspath(str(project_dir.parent / candidate)))
+
+    current = normalized
+    try:
+        while True:
+            if current.is_symlink():
+                raise ac.AnalysisContractError(f"{what} path must not contain '..' or symlinks")
+            if current.parent == current:
+                break
+            current = current.parent
+        resolved = normalized.resolve(strict=False)
+    except (OSError, RuntimeError):
+        raise ac.AnalysisContractError(f"{what} path must not contain '..' or symlinks") from None
+    if resolved != normalized:
+        raise ac.AnalysisContractError(f"{what} path must not contain '..' or symlinks")
+    return normalized
 
 
 def _require_file(path: Path, what: str) -> None:

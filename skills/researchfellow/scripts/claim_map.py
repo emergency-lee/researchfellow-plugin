@@ -43,6 +43,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -79,11 +80,15 @@ SPIN_FLAG_CODES = (
 EMPHASIS_SECTION_TITLES = frozenset(
     {"abstract", "초록", "conclusion", "conclusions", "결론"}
 )
-CAUSAL_LANGUAGE_RE = re.compile(
-    r"\b(?:reduc(?:e|ed|es)|prevent(?:ed|s)?|caus(?:e|ed|es)|"
-    r"improv(?:e|ed|es)|led\s+to|lower(?:s)?|effect\s+of|protective)\b"
-    r"|감소시|예방|유발|개선시|효과가 있|낮추",
+CAUSAL_LANGUAGE_EN_RE = re.compile(
+    r"\b(?:reduce|reduced|reduces|prevent|prevented|prevents|"
+    r"cause|caused|causes|improve|improved|improves|led\s+to|"
+    r"lower|lowers|lowered|effect\s+of|protective)\b",
     re.IGNORECASE,
+)
+CAUSAL_LANGUAGE_KO_RE = re.compile(
+    r"감소시|예방했|예방하였|예방한다|예방\s+효과|예방효과|"
+    r"유발했|유발하였|유발한다|유발하는|개선시|효과가\s+있|낮추"
 )
 
 PMID_IN_TEXT_RE = re.compile(r"PMID[:\s]*?(\d{6,9})", re.IGNORECASE)
@@ -984,7 +989,7 @@ def apply_spin_checks(
     for index, claim in enumerate(claims):
         in_section = in_emphasis_section[index]
         flags: List[str] = []
-        if in_section and claim["emphasis"] == "headline" and claim["prespecified"] == "no":
+        if claim["emphasis"] == "headline" and claim["prespecified"] == "no":
             flags.append("headline_not_prespecified")
         if (
             in_section
@@ -993,7 +998,7 @@ def apply_spin_checks(
             and not primary_headlined
         ):
             flags.append("primary_not_headlined")
-        if design == "association" and CAUSAL_LANGUAGE_RE.search(claim["text"]):
+        if design == "association" and _contains_causal_language(claim["text"]):
             flags.append("causal_language")
         if in_section and claim["emphasis"] is None:
             flags.append("emphasis_unset")
@@ -1003,6 +1008,34 @@ def apply_spin_checks(
         code: sum(code in claim["spin_flags"] for claim in claims)
         for code in SPIN_FLAG_CODES
     }
+
+
+def _contains_causal_language(text: str) -> bool:
+    """Match the declared causal lexicon without substring or phrase false positives."""
+    for match in CAUSAL_LANGUAGE_EN_RE.finditer(text):
+        token = match.group(0).casefold()
+        tail = text[match.end():]
+        if token.startswith("lower") and re.match(
+            r"\s+(?:bound|limit|quartile|confidence)\b", tail, re.IGNORECASE,
+        ):
+            continue
+        if token.startswith("prevent"):
+            if re.match(r"\s+confounding\b", tail, re.IGNORECASE):
+                continue
+            prefix = text[:match.start()]
+            if re.search(r"\bto\s+$", prefix, re.IGNORECASE) and re.match(
+                r"\s+bias\b", tail, re.IGNORECASE,
+            ):
+                continue
+        return True
+
+    for match in CAUSAL_LANGUAGE_KO_RE.finditer(text):
+        if match.start() == 0:
+            return True
+        previous = text[match.start() - 1]
+        if previous.isspace() or unicodedata.category(previous).startswith("P"):
+            return True
+    return False
 
 
 def _mask_comments(text: str) -> str:
@@ -1101,8 +1134,15 @@ def map_claims(
 
     claims = parse_claims(manuscript, index, bindings_index, results_ctx)
     spin_summary = apply_spin_checks(claims, manuscript, design, primary_anchor_key)
+    document_flags: List[str] = []
+    if primary_anchor_key is not None and not any(
+        (claim["anchor"]["kind"], claim["anchor"]["id"]) == primary_anchor_key
+        for claim in claims
+    ):
+        document_flags.append("primary_anchor_missing")
+        spin_summary["primary_anchor_missing"] = 1
     claim_matches = parse_claim_matches(manuscript)
-    return {
+    report = {
         "claims": claims,
         "unmapped": unmapped_estimates(manuscript, claim_matches),
         "diagnostics": dict(DIAGNOSTICS),
@@ -1116,6 +1156,9 @@ def map_claims(
         },
         "spin_summary": spin_summary,
     }
+    if document_flags:
+        report["document_flags"] = document_flags
+    return report
 
 
 def claim_status(kind: str, anchor_id: str, sources: List[Dict[str, Any]],
