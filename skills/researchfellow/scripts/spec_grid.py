@@ -27,6 +27,7 @@ MAX_SPECS = 32
 RESULTS_NAME = "spec-grid-results.json"
 GRID_NAME = "spec-grid.json"
 SYNTHETIC_WATERMARK = "NOT REAL DATA — SYNTHETIC SPEC GRID"
+AUDIT_TRAIL_NOTE = "The audit trail is append-only by convention, not tamper-proof."
 
 
 def _canonical_json(value: Any) -> str:
@@ -152,6 +153,15 @@ def _real_result_times(project_dir: str) -> List[datetime]:
     parsed_verified = _parse_timestamp(verified_at)
     if parsed_verified is not None:
         times.append(parsed_verified)
+    for event in _read_jsonl(os.path.join(project_dir, ".system", "audit.jsonl")):
+        if event.get("event") != "ARTIFACT_CREATED":
+            continue
+        details = event.get("details") if isinstance(event.get("details"), dict) else {}
+        if details.get("artifact") != "real_results" and details.get("artifact_key") != "real_results":
+            continue
+        event_time = _parse_timestamp(event.get("timestamp"))
+        if event_time is not None:
+            times.append(event_time)
     results_path = state_tool._first_existing_file(project_dir, "real_results")
     if results_path is not None:
         try:
@@ -163,17 +173,37 @@ def _real_result_times(project_dir: str) -> List[datetime]:
 
 def _verify_audited_declaration(project_dir: str, grid: Mapping[str, Any]) -> bool:
     event = _latest_grid_declaration(project_dir)
+    if event is None:
+        print(
+            f"ERROR: no SPEC_GRID_DECLARED audit event. {AUDIT_TRAIL_NOTE}",
+            file=sys.stderr,
+        )
+        return False
     details = event.get("details") if isinstance(event, dict) else None
     audited_hash = details.get("grid_sha256") if isinstance(details, dict) else None
     if audited_hash != grid.get("grid_sha256"):
-        print("ERROR: spec-grid hash does not match the latest SPEC_GRID_DECLARED audit event.", file=sys.stderr)
+        print(
+            f"ERROR: spec-grid hash does not match the latest SPEC_GRID_DECLARED audit event. {AUDIT_TRAIL_NOTE}",
+            file=sys.stderr,
+        )
         return False
 
-    result_times = _real_result_times(project_dir)
+    try:
+        result_times = _real_result_times(project_dir)
+        results_exist = _declaration_blocked(project_dir)
+    except (OSError, TypeError, ValueError):
+        print(f"ERROR: cannot determine whether real results or their time exist. {AUDIT_TRAIL_NOTE}", file=sys.stderr)
+        return False
+    if results_exist and not result_times:
+        print(f"ERROR: real results exist but no result time can be determined. {AUDIT_TRAIL_NOTE}", file=sys.stderr)
+        return False
     if result_times:
         declared_at = _parse_timestamp(event.get("timestamp"))
         if declared_at is None or any(declared_at >= result_time for result_time in result_times):
-            print("ERROR: SPEC_GRID_DECLARED audit event is not earlier than all real result times.", file=sys.stderr)
+            print(
+                f"ERROR: SPEC_GRID_DECLARED audit event is not earlier than all real result times. {AUDIT_TRAIL_NOTE}",
+                file=sys.stderr,
+            )
             return False
     return True
 
@@ -466,6 +496,12 @@ def _run_one(
 
 
 def run(project_dir: str, data_path: str, mode: str = "real") -> int:
+    if _latest_grid_declaration(project_dir) is None:
+        print(
+            f"ERROR: no SPEC_GRID_DECLARED audit event. {AUDIT_TRAIL_NOTE}",
+            file=sys.stderr,
+        )
+        return 2
     grid = _load_declared_grid(project_dir)
     if grid is None:
         return 1

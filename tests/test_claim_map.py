@@ -473,10 +473,17 @@ def test_causal_lexicon_boundaries_and_headline_flag_apply_in_any_section(run_sc
     "the lower quartile of the sample",
     "the lower confidence limit",
     "to prevent bias",
+    "The adjustment prevented bias in the primary model.",
+    "This method prevents confounding in the estimates.",
+    "Preventing bias was a design goal.",
     "We adjusted to prevent confounding; the exposure was associated with the outcome.",
 ])
 def test_causal_lexicon_excludes_noncausal_phrases(sentence):
     assert cm._contains_causal_language(sentence) is False
+
+
+def test_causal_lexicon_still_flags_other_causal_verb_after_prevent_phrase():
+    assert cm._contains_causal_language("We prevented bias and reduced risk.") is True
 
 
 @pytest.mark.parametrize("token", [

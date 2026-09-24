@@ -1022,10 +1022,7 @@ def _contains_causal_language(text: str) -> bool:
         if token.startswith("prevent"):
             if re.match(r"\s+confounding\b", tail, re.IGNORECASE):
                 continue
-            prefix = text[:match.start()]
-            if re.search(r"\bto\s+$", prefix, re.IGNORECASE) and re.match(
-                r"\s+bias\b", tail, re.IGNORECASE,
-            ):
+            if re.match(r"\s+bias\b", tail, re.IGNORECASE):
                 continue
         return True
 

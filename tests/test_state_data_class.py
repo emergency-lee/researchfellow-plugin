@@ -104,6 +104,22 @@ def test_nonblocking_validate_warnings_do_not_close_real_data_gates(tmp_path):
     assert state_tool.check_real_data_gates(state, str(root)) == (True, [])
 
 
+@pytest.mark.parametrize("provenance", [
+    None,
+    {"attested_by": "host", "attested_at": "2026-09-24T10:00:00Z"},
+    {"attested_by": "user"},
+], ids=["missing", "wrong-attester", "missing-time"])
+def test_validate_warns_when_data_class_is_unattested_without_changing_exit(tmp_path, provenance):
+    state = _approved_state(data_class="real", provenance=False)
+    if provenance is not None:
+        state["data_provenance"] = provenance
+
+    report, code = state_tool.do_validate(state, str(tmp_path))
+
+    assert code == 0
+    assert any(warning["code"] == "data_class_unattested" for warning in report["warnings"])
+
+
 def test_gate_data_class_mismatch_blocks_check_gate_check_and_can_enter(run_script, tmp_path):
     state = _approved_state(data_class="real", mismatch="gate.qc")
     root = _write_project(tmp_path, state)
@@ -250,6 +266,7 @@ def test_validate_emits_transition_artifact_summary_and_synthetic_watermark_warn
         "completed_step_missing_artifact",
         "completed_step_missing_summary",
         "synthetic_watermark_missing",
+        "data_class_unattested",
     }
     transition = next(w for w in report["warnings"] if w["code"] == "transition_unconfirmed")
     assert (transition["from_step"], transition["to_step"], transition["started_at"]) == (
@@ -427,6 +444,20 @@ def test_external_analysis_evidence_is_accepted_when_hashes_match(tmp_path):
     report = state_tool.judge_real_results_report(str(research))
     assert report["status"] == state_tool.BINDING_PLAN_BOUND
     assert report["reason"] is None
+
+
+def test_external_data_hash_never_falls_back_to_same_basename(tmp_path):
+    research, _codes, _review, _source, result_path, payload = _external_project(tmp_path)
+    payload["provenance"]["data_path"] = str(tmp_path / "missing" / "data.csv")
+    payload["results_sha256"] = _canonical_sha256({
+        key: value for key, value in payload.items() if key != "results_sha256"
+    })
+    result_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    report = state_tool.judge_real_results_report(str(research))
+
+    assert report["status"] == state_tool.BINDING_FAILED
+    assert report["reason"] == "data_not_checked"
 
 
 def test_external_analysis_evidence_paths_may_be_absolute(tmp_path):

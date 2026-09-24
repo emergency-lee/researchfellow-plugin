@@ -1020,3 +1020,25 @@ def test_real_mode_legacy_null_class_defaults_to_real_and_generated_fake_refuses
         ar.main()
     assert exc.value.code == 1
     assert "generated_fake" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("contents", [
+    "\nexposed,event,is_synthetic\n1,0,1\n",
+    '\ufeffexposed,event,"IS_SYNTHETIC"\n0,0,0\n',
+])
+def test_synthetic_watermark_csv_uses_loader_header_parser(tmp_path, contents):
+    data_path = tmp_path / "watermarked.csv"
+    data_path.write_text(contents, encoding="utf-8")
+
+    assert ar._carries_synthetic_watermark(str(data_path)) is True
+
+
+@pytest.mark.parametrize("contents", [
+    '{"records":[{"a":1},{"a":0,"is_synthetic":1}]}',
+    '[{"a":1},{"a":0,"is_synthetic":1}]',
+])
+def test_synthetic_watermark_json_checks_every_record(tmp_path, contents):
+    data_path = tmp_path / "watermarked.json"
+    data_path.write_text(contents, encoding="utf-8")
+
+    assert ar._carries_synthetic_watermark(str(data_path)) is True

@@ -233,6 +233,38 @@ def _because_ids(record: Dict[str, Any]) -> List[str]:
     return [value for value in values if isinstance(value, str)]
 
 
+def _effective_falsification(
+    records: List[Dict[str, Any]], decision: Dict[str, Any],
+) -> Tuple[Any, Dict[str, Any]]:
+    """Return the target's latest falsification, including appended updates."""
+    decision_id = decision.get("id")
+    updates = [
+        record for record in records
+        if record.get("kind") == "falsification_set"
+        and decision_id in _because_ids(record)
+    ]
+    if updates:
+        return updates[-1].get("falsification"), updates[-1]
+    return decision.get("falsification"), decision
+
+
+def _latest_pre_t0_decision(
+    records: List[Dict[str, Any]], field: Any, t0: datetime,
+) -> Optional[Dict[str, Any]]:
+    latest: Optional[Dict[str, Any]] = None
+    latest_at: Optional[datetime] = None
+    for record in records:
+        if record.get("kind") != "decision" or record.get("field") != field:
+            continue
+        at = _parse_iso(record.get("at"))
+        if at is None or at >= t0:
+            continue
+        if latest_at is None or at >= latest_at:
+            latest = record
+            latest_at = at
+    return latest
+
+
 def read_decisions(project_dir: str) -> List[Dict[str, Any]]:
     """Read the project's tolerant decisions.jsonl projection."""
     return _read_jsonl(_decisions_path(project_dir))
@@ -322,7 +354,7 @@ def find_stale_decisions(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _eligible_triggered_review_fields(
     records: List[Dict[str, Any]], t0: datetime,
 ) -> Dict[str, str]:
-    """Map triggered reviews to their qualifying pre-T0 Level C decision field."""
+    """Map reviews to their pre-T0 Level C decision still in force at T0."""
     decisions_by_id = {
         record.get("id"): record
         for record in records
@@ -344,12 +376,17 @@ def _eligible_triggered_review_fields(
             continue
         field = target.get("field")
         target_at = _parse_iso(target.get("at"))
+        falsification, falsification_source = _effective_falsification(records, target)
+        falsification_at = _parse_iso(falsification_source.get("at"))
         if (
             target.get("kind") != "decision"
             or not isinstance(field, str)
-            or not isinstance(target.get("falsification"), dict)
+            or not isinstance(falsification, dict)
             or target_at is None
             or target_at >= t0
+            or falsification_at is None
+            or falsification_at >= t0
+            or _latest_pre_t0_decision(records, field, t0) is not target
         ):
             continue
         fields[review_id] = field
@@ -375,28 +412,35 @@ def _falsification_due(records: List[Dict[str, Any]], state: Dict[str, Any]) -> 
             continue
         if 1 <= step <= 13:
             highest = max(highest, step)
-    reviewed = {
-        target
-        for record in records
-        if record.get("kind") == "falsification_review"
-        for target in _because_ids(record)
-    }
+    review_positions: Dict[str, List[int]] = {}
+    for index, record in enumerate(records):
+        if record.get("kind") == "falsification_review":
+            for target in _because_ids(record):
+                review_positions.setdefault(target, []).append(index)
     due: List[Dict[str, Any]] = []
+    positions = {id(record): index for index, record in enumerate(records)}
     for record in _ordered_records(records):
-        falsification = record.get("falsification")
-        if record.get("kind") != "decision" or not isinstance(falsification, dict):
+        if record.get("kind") != "decision":
+            continue
+        falsification, source_record = _effective_falsification(records, record)
+        if not isinstance(falsification, dict):
             continue
         decision_id = record.get("id")
         field = record.get("field")
         condition = falsification.get("condition")
         check_at_step = falsification.get("check_at_step")
+        source_position = positions.get(id(source_record), -1)
+        has_current_review = any(
+            review_position > source_position
+            for review_position in review_positions.get(decision_id, [])
+        )
         if (
             not isinstance(decision_id, str)
             or not isinstance(condition, str)
             or isinstance(check_at_step, bool)
             or not isinstance(check_at_step, int)
             or check_at_step > highest
-            or decision_id in reviewed
+            or has_current_review
         ):
             continue
         condition, _rules = _redact(condition)
@@ -583,7 +627,7 @@ def cmd_record(args: argparse.Namespace) -> None:
             _emit({"error": "unknown_because", "decision_id": reference}, 1)
     if kind == "falsification_review":
         target = existing_by_id[args.because[0]]
-        falsification = target.get("falsification")
+        falsification, _source_record = _effective_falsification(previous_records, target)
         valid_falsification = (
             isinstance(falsification, dict)
             and isinstance(falsification.get("condition"), str)
@@ -712,6 +756,63 @@ def cmd_record(args: argparse.Namespace) -> None:
     _emit({**record, "warnings": warnings}, 0)
 
 
+def cmd_falsify(args: argparse.Namespace) -> None:
+    _require_project_dir(args.project_dir)
+    condition = args.condition.strip()
+    if not condition:
+        _emit({"error": "--condition must not be empty"}, 1)
+
+    path = _decisions_path(args.project_dir)
+    records = _read_jsonl(path)
+    target = next((record for record in records if record.get("id") == args.decision), None)
+    if not isinstance(target, dict):
+        _emit({"error": "unknown_decision", "decision_id": args.decision}, 1)
+    if target.get("kind") != "decision" or target.get("level") != "C":
+        _emit({"error": "falsification target must be a level C decision"}, 1)
+
+    masked_condition, rules = _redact(condition)
+    at = _utc_now()
+    record: Dict[str, Any] = {
+        "id": _next_decision_id(path),
+        "at": at,
+        "step": target.get("step"),
+        "level": None,
+        "field": target.get("field"),
+        "chosen": None,
+        "alternatives": [],
+        "rationale": "",
+        "impact": "",
+        "source": "user",
+        "artifact_ref": None,
+        "question_ref": None,
+        "because": [args.decision],
+        "evidence": [],
+        "prior": None,
+        "ai_recommendation": None,
+        "changed_after_reveal": None,
+        "falsification": {
+            "condition": masked_condition,
+            "check_at_step": args.check_at_step,
+        },
+        "kind": "falsification_set",
+    }
+    if rules:
+        record["_phi"] = {"masked": True, "rules": rules}
+    _append_jsonl(path, record)
+    _append_jsonl(resolve_system_file(args.project_dir, "audit"), {
+        "timestamp": at,
+        "event": "DECISION_RECORDED",
+        "details": {
+            "decision_id": record["id"],
+            "step": record["step"],
+            "level": None,
+            "field": record["field"],
+            "kind": record["kind"],
+        },
+    })
+    _emit(record, 0)
+
+
 def cmd_list(args: argparse.Namespace) -> None:
     _require_project_dir(args.project_dir)
     records = _read_jsonl(_decisions_path(args.project_dir))
@@ -762,12 +863,27 @@ def cmd_show(args: argparse.Namespace) -> None:
             "|---|---|---|---|---|---|---|",
         ]
         for record in ordered:
+            if record.get("kind") == "falsification_set":
+                continue
             values = [
                 record.get("id"), record.get("step"), record.get("level"),
                 record.get("field"), record.get("chosen"), record.get("source"),
                 record.get("at"),
             ]
             lines.append("| " + " | ".join(_markdown_cell(value) for value in values) + " |")
+            if record.get("kind") == "decision":
+                decision_id = record.get("id")
+                for update in ordered:
+                    if update.get("kind") != "falsification_set" or decision_id not in _because_ids(update):
+                        continue
+                    falsification = update.get("falsification")
+                    if not isinstance(falsification, dict):
+                        continue
+                    lines.append(
+                        f"  - Falsification set {_markdown_cell(update.get('id'))}: "
+                        f"{_markdown_cell(falsification.get('condition'))} "
+                        f"(check at step {_markdown_cell(falsification.get('check_at_step'))})"
+                    )
 
     objection_lines = _objection_lines(ordered)
     if objection_lines:
@@ -846,6 +962,18 @@ def _why_lines(
             f"{_markdown_cell(field)} = {_markdown_cell(record.get('chosen'))}{suffix}"
         )
         lines.append(line)
+        for update in records:
+            if update.get("kind") != "falsification_set" or decision_id not in _because_ids(update):
+                continue
+            falsification = update.get("falsification")
+            if not isinstance(falsification, dict):
+                continue
+            lines.append(
+                f"{'  ' * (depth + 1)}- Falsification set "
+                f"{_markdown_cell(update.get('id'))}: "
+                f"{_markdown_cell(falsification.get('condition'))} "
+                f"(check at step {_markdown_cell(falsification.get('check_at_step'))})"
+            )
         for reference in because:
             ancestor = by_id.get(reference)
             if ancestor is not None:
@@ -885,6 +1013,8 @@ def _last_pre_t0_chosen(records: List[Dict[str, Any]], field: Any, t0: datetime)
     last: Optional[str] = None
     last_at: Optional[datetime] = None
     for record in records:
+        if record.get("kind") == "falsification_set":
+            continue
         if record.get("field") != field:
             continue
         at = _parse_iso(record.get("at"))
@@ -1023,6 +1153,13 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("--falsify-step", type=int, choices=(9, 10, 11))
     record.add_argument("--kind", choices=KINDS, default="decision")
 
+    falsify = sub.add_parser("falsify")
+    falsify.add_argument("--project-dir", required=True)
+    falsify.add_argument("--decision", required=True)
+    falsify.add_argument("--condition", required=True)
+    falsify.add_argument("--check-at-step", type=int, choices=(9, 10, 11), default=10)
+    falsify.add_argument("--source", required=True, choices=("user",))
+
     listing = sub.add_parser("list")
     listing.add_argument("--project-dir", required=True)
     listing.add_argument("--field")
@@ -1053,6 +1190,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     args = build_parser().parse_args(argv)
     if args.command == "record":
         cmd_record(args)
+    elif args.command == "falsify":
+        cmd_falsify(args)
     elif args.command == "list":
         cmd_list(args)
     elif args.command == "check":

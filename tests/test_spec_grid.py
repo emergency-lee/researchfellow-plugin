@@ -135,6 +135,33 @@ def test_run_refuses_resealed_grid_hash_not_matching_latest_audit(tmp_path):
     assert not (project / "10_analysis" / "spec-grid-results.json").exists()
 
 
+def test_run_requires_spec_grid_declared_audit_event(tmp_path, capsys):
+    project = tmp_path / "research"
+    project.mkdir()
+    grid = _write_grid(tmp_path)
+    assert _declare(project, grid) == 0
+    (project / ".system" / "audit.jsonl").write_text("", encoding="utf-8")
+
+    status = spec_grid.run(str(project), str(tmp_path / "unused.csv"), mode="synthetic")
+
+    error = capsys.readouterr().err
+    assert status == 2
+    assert "SPEC_GRID_DECLARED" in error
+    assert "audit trail is append-only by convention, not tamper-proof" in error
+
+
+def test_run_without_grid_or_declaration_event_exits_two(tmp_path, capsys):
+    project = tmp_path / "research"
+    project.mkdir()
+
+    status = spec_grid.run(str(project), str(tmp_path / "unused.csv"), mode="synthetic")
+
+    error = capsys.readouterr().err
+    assert status == 2
+    assert "SPEC_GRID_DECLARED" in error
+    assert "audit trail is append-only by convention, not tamper-proof" in error
+
+
 def test_run_refuses_declaration_recorded_after_real_result_time(tmp_path):
     project = tmp_path / "research"
     project.mkdir()
@@ -159,6 +186,30 @@ def test_run_refuses_declaration_recorded_after_real_result_time(tmp_path):
     ])
 
     assert status == 2
+    assert not (project / "10_analysis" / "spec-grid-results.json").exists()
+
+
+def test_run_refuses_registered_real_results_without_determinable_time(tmp_path, capsys):
+    project = tmp_path / "research"
+    project.mkdir()
+    grid = _write_grid(tmp_path)
+    assert _declare(project, grid) == 0
+    state_path = project / ".system" / "state.json"
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps({
+        "schema_version": 3,
+        "artifacts": {"real_results": {"validity": "valid"}},
+    }), encoding="utf-8")
+    data = _write_data(tmp_path / "synthetic-no-time.csv")
+
+    status = spec_grid.main([
+        "run", "--project-dir", str(project), "--data-path", str(data), "--mode", "synthetic",
+    ])
+
+    error = capsys.readouterr().err
+    assert status == 2
+    assert "no result time can be determined" in error
+    assert "audit trail is append-only by convention, not tamper-proof" in error
     assert not (project / "10_analysis" / "spec-grid-results.json").exists()
 
 

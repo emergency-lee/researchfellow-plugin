@@ -23,6 +23,11 @@ def _read_jsonl(path):
     return [json.loads(line) for line in lines if line.strip()]
 
 
+def _write_decision_records(project, records):
+    path = project / ".system" / "decisions.jsonl"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+
+
 def _patch_state(project, **artifact_fields):
     state_path = project / ".system" / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
@@ -531,3 +536,174 @@ def test_check_ignores_continuous_run_and_bundle_warning_audit(tmp_path, run_scr
     checked = run_script(DECISION, "check", "--project-dir", str(project))
     assert checked.returncode == 0, checked.stdout
     assert json.loads(checked.stdout) == {"ok": True, "falsification_due": []}
+
+
+def test_triggered_falsification_review_only_exempts_decision_in_force_at_t0(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    common = {
+        "step": 5,
+        "level": "C",
+        "field": "primary_analysis",
+        "alternatives": [],
+        "rationale": "pre-registered",
+        "impact": "",
+        "source": "user",
+    }
+    _write_decision_records(project, [
+        {**common, "id": "d-0001", "at": "2019-01-01T00:00:00Z", "chosen": "A",
+         "because": [], "falsification": {"condition": "negative control is null", "check_at_step": 10}, "kind": "decision"},
+        {**common, "id": "d-0002", "at": "2019-06-01T00:00:00Z", "chosen": "B",
+         "because": [], "falsification": None, "kind": "decision"},
+        {"id": "d-0003", "at": "2020-02-01T00:00:00Z", "step": None, "level": None,
+         "field": None, "chosen": "triggered", "because": ["d-0001"], "falsification": None,
+         "kind": "falsification_review"},
+        {**common, "id": "d-0004", "at": "2021-01-01T00:00:00Z", "chosen": "C",
+         "because": ["d-0003"], "falsification": None, "kind": "decision"},
+    ])
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+
+    assert checked.returncode == 2
+    assert json.loads(checked.stdout)["decisions"] == ["d-0004"]
+
+
+def test_triggered_falsification_review_still_exempts_in_force_decision(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    common = {
+        "step": 5,
+        "level": "C",
+        "field": "primary_analysis",
+        "alternatives": [],
+        "rationale": "pre-registered",
+        "impact": "",
+        "source": "user",
+    }
+    _write_decision_records(project, [
+        {**common, "id": "d-0001", "at": "2019-01-01T00:00:00Z", "chosen": "A",
+         "because": [], "falsification": {"condition": "negative control is null", "check_at_step": 10}, "kind": "decision"},
+        {"id": "d-0002", "at": "2020-02-01T00:00:00Z", "step": None, "level": None,
+         "field": None, "chosen": "triggered", "because": ["d-0001"], "falsification": None,
+         "kind": "falsification_review"},
+        {**common, "id": "d-0003", "at": "2021-01-01T00:00:00Z", "chosen": "B",
+         "because": ["d-0002"], "falsification": None, "kind": "decision"},
+    ])
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+
+    assert checked.returncode == 0
+    assert json.loads(checked.stdout)["ok"] is True
+
+
+def test_falsification_set_can_support_pre_t0_triggered_review_exemption(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2020-01-01T00:00:00Z")
+    common = {
+        "step": 5,
+        "alternatives": [],
+        "rationale": "pre-registered",
+        "impact": "",
+        "source": "user",
+    }
+    _write_decision_records(project, [
+        {**common, "id": "d-0001", "at": "2019-01-01T00:00:00Z", "level": "C",
+         "field": "primary_analysis", "chosen": "A", "because": [], "falsification": None, "kind": "decision"},
+        {**common, "id": "d-0002", "at": "2019-03-01T00:00:00Z", "level": None,
+         "field": "primary_analysis", "chosen": None, "because": ["d-0001"],
+         "falsification": {"condition": "negative control is null", "check_at_step": 10}, "kind": "falsification_set"},
+        {"id": "d-0003", "at": "2020-02-01T00:00:00Z", "step": None, "level": None,
+         "field": None, "chosen": "triggered", "because": ["d-0001"], "falsification": None,
+         "kind": "falsification_review"},
+        {**common, "id": "d-0004", "at": "2021-01-01T00:00:00Z", "level": "C",
+         "field": "primary_analysis", "chosen": "B", "because": ["d-0003"], "falsification": None,
+         "kind": "decision"},
+    ])
+
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+
+    assert checked.returncode == 0
+    assert json.loads(checked.stdout)["ok"] is True
+
+
+def test_falsify_appends_masked_set_latest_condition_drives_due_and_show(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    _patch_state(project, verified_at="2027-01-01T00:00:00Z")
+    target = run_script(
+        DECISION, "record", "--project-dir", str(project), "--step", "5",
+        "--level", "C", "--field", "primary_analysis", "--chosen", "A", "--source", "user",
+        "--falsify", "old condition", "--falsify-step", "9",
+    )
+    assert target.returncode == 0, target.stderr
+
+    missing_source = run_script(
+        DECISION, "falsify", "--project-dir", str(project), "--decision", "d-0001",
+        "--condition", "new condition",
+    )
+    assert missing_source.returncode == 2
+    assert "--source" in missing_source.stderr
+
+    condition = f"new condition for {PHONE}"
+    updated = run_script(
+        DECISION, "falsify", "--project-dir", str(project), "--decision", "d-0001",
+        "--condition", condition, "--check-at-step", "11", "--source", "user",
+    )
+    assert updated.returncode == 0, updated.stderr
+    set_record = json.loads(updated.stdout)
+    assert set_record["id"] == "d-0002"
+    assert set_record["kind"] == "falsification_set"
+    assert set_record["level"] is None
+    assert set_record["field"] == "primary_analysis"
+    assert set_record["because"] == ["d-0001"]
+    assert set_record["source"] == "user"
+    assert set_record["falsification"]["check_at_step"] == 11
+    assert PHONE not in set_record["falsification"]["condition"]
+
+    state_path = project / ".system" / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state.setdefault("steps", {})["11"] = {"status": "completed"}
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+    assert json.loads(checked.stdout)["falsification_due"] == [{
+        "decision_id": "d-0001",
+        "field": "primary_analysis",
+        "condition": set_record["falsification"]["condition"],
+        "check_at_step": 11,
+    }]
+
+    review = run_script(
+        DECISION, "record", "--project-dir", str(project), "--kind", "falsification_review",
+        "--because", "d-0001", "--chosen", "triggered", "--rationale", "the condition was met",
+        "--source", "user",
+    )
+    assert review.returncode == 0, review.stderr
+    checked = run_script(DECISION, "check", "--project-dir", str(project))
+    assert json.loads(checked.stdout)["falsification_due"] == []
+    shown = run_script(DECISION, "show", "--project-dir", str(project))
+    assert shown.returncode == 0
+    assert "Falsification set d-0002" in shown.stdout
+    assert "new condition" in shown.stdout
+    assert PHONE not in (project / ".system" / "decisions.jsonl").read_text(encoding="utf-8")
+
+
+def test_falsify_requires_existing_level_c_decision(tmp_path, run_script):
+    project = _init_project(tmp_path, run_script)
+    recorded = run_script(
+        DECISION, "record", "--project-dir", str(project), "--step", "5",
+        "--level", "B", "--field", "primary_analysis", "--chosen", "A", "--source", "user",
+    )
+    assert recorded.returncode == 0, recorded.stderr
+
+    wrong_level = run_script(
+        DECISION, "falsify", "--project-dir", str(project), "--decision", "d-0001",
+        "--condition", "negative control is null", "--source", "user",
+    )
+    unknown = run_script(
+        DECISION, "falsify", "--project-dir", str(project), "--decision", "d-0099",
+        "--condition", "negative control is null", "--source", "user",
+    )
+
+    assert wrong_level.returncode == 1
+    assert "level C" in wrong_level.stderr or "level C" in wrong_level.stdout
+    assert unknown.returncode == 1
+    assert "unknown_decision" in unknown.stdout
