@@ -176,8 +176,12 @@ Step 3 can be deepened by `novelty_check` if the MCP server is configured — op
 
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/query_guard.py \
-    --data <path> --op {schema|freq|agg} [--by COL ...]
+    --data <path> --op {schema|freq|agg|pairs} [--by COL ...] [--max-levels N]
 ```
+
+`--op pairs` returns, per column pair with 2..N levels (default 20), `chi2`, `df`,
+`chi2_per_df`, `cramers_v`, `min_expected`, `reliable` — no cell counts, no p-values;
+PII columns are listed in `excluded_pii_columns`, other exclusions in `skipped_columns`.
 
 stdout JSON (필드명 고정): `{columns, dtypes, result, suppressed, suppression_note, warnings}`
 
@@ -436,7 +440,10 @@ execution evidence and completed result contract. Generated-code existence does 
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/claim_map.py \
        --manuscript <md> --evidence <evidence.json>
    ```
-   stdout JSON (필드명 고정): `{claims:[{text, anchor:{kind:"table|figure|text", id}, sources:[{type:"pmid|doi", id, verified}], status:"verified|unverified|mismatch"}], unmapped:[]}`.
+   stdout JSON (필드명 고정): `{claims:[{text, anchor:{kind:"table|figure|text", id}, sources:[{type:"pmid|doi", id, verified}], status:"verified|unverified|mismatch", emphasis, prespecified, spin_flags:[]}], unmapped:[], spin_summary:{}, document_flags:[]}`.
+   Options `--design association|causal` and `--primary-anchor <kind:id>`. `spin_flags` codes:
+   `headline_not_prespecified`, `primary_not_headlined`, `causal_language`, `emphasis_unset`;
+   `document_flags`: `primary_anchor_missing` (the primary result is not anchored anywhere).
 7. That `verified` label does not compare actual numerical cells. Reconcile primary and
    decision-bearing claims with source tables/figures and the actual Methods. Draft
    Discussion using evidence comparison, rival explanations, bias consequences and

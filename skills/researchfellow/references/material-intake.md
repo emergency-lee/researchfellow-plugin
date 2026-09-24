@@ -298,8 +298,12 @@ Ask when `analysis_output` is confirmed (verbatim):
 
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/researchfellow/scripts/query_guard.py \
-    --data <path> --op {schema|freq|agg} [--by COL ...]
+    --data <path> --op {schema|freq|agg|pairs} [--by COL ...] [--max-levels N]
 ```
+
+`--op pairs` returns, per column pair with 2..N levels (default 20), `chi2`, `df`,
+`chi2_per_df`, `cramers_v`, `min_expected`, `reliable` — no cell counts, no p-values;
+PII columns are listed in `excluded_pii_columns`, other exclusions in `skipped_columns`.
 
 stdout JSON (필드명 고정):
 
