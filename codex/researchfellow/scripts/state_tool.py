@@ -604,7 +604,17 @@ def _resolve_local_source(project_dir: str, declared: str) -> Optional[str]:
     return None
 
 
-def _local_data_path(project_dir: str, provenance: dict) -> Optional[str]:
+def _local_data_path(project_dir: str, provenance: dict, engine: Any = None) -> Optional[str]:
+    if engine == "external":
+        declared = provenance.get("data_path")
+        if not isinstance(declared, str) or not declared.strip():
+            return None
+        if os.path.isabs(declared):
+            path = os.path.abspath(os.path.normpath(declared))
+        else:
+            path = os.path.abspath(os.path.normpath(os.path.join(project_dir, declared)))
+        return path if os.path.isfile(path) else None
+
     for declared in _declared_source_paths(provenance):
         resolved = _resolve_local_source(project_dir, declared)
         if resolved is not None:
@@ -853,7 +863,7 @@ def _judge_new_contract(project_dir: str, payload: dict) -> dict:
     else:
         return _binding_report(BINDING_FAILED, "missing_analysis_plan")
 
-    data_path = _local_data_path(project_dir, provenance)
+    data_path = _local_data_path(project_dir, provenance, engine=payload.get("engine"))
     if data_path is None:
         return _binding_report(
             BINDING_FAILED, "data_not_checked",
@@ -1212,6 +1222,19 @@ def _validate_warnings(state: dict, project_dir: str) -> List[dict]:
     warnings = _transition_warnings(state, project_dir)
     steps = state.get("steps", {}) or {}
     rehearsal = state.get("rehearsal", {}) or {}
+
+    if state.get("data_class") is not None:
+        provenance = state.get("data_provenance")
+        if (
+            not isinstance(provenance, dict)
+            or provenance.get("attested_by") != "user"
+            or not isinstance(provenance.get("attested_at"), str)
+            or not provenance.get("attested_at", "").strip()
+        ):
+            warnings.append(_warning(
+                "data_class_unattested",
+                "non-null data_class lacks user-attested provenance",
+            ))
 
     for raw_step, info in steps.items():
         if not isinstance(info, dict) or info.get("status") != "completed":

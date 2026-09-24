@@ -548,12 +548,20 @@ def test_runtime_root_files_constant_includes_07_names():
     assert "plugin.json" in dests
 
 
-def test_plugin_version_is_070(built):
-    assert _expected_plugin_version() == "0.7.0"
+def test_plugin_version_is_080(built):
+    assert _expected_plugin_version() == "0.8.0"
     payload = json.loads((built / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
-    assert payload["plugin_version"] == "0.7.0"
+    assert payload["plugin_version"] == "0.8.0"
     copied = json.loads((built / "plugin.json").read_text(encoding="utf-8"))
-    assert copied["version"] == "0.7.0"
+    assert copied["version"] == "0.8.0"
+
+
+def test_marketplace_version_matches_plugin_manifest():
+    root = Path(__file__).resolve().parents[1] / ".claude-plugin"
+    plugin = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((root / "marketplace.json").read_text(encoding="utf-8"))
+    versions = {entry.get("version") for entry in market.get("plugins", [])}
+    assert versions == {plugin["version"]}
 
 
 def test_generated_evaluator_is_stdlib_cli(built):

@@ -64,7 +64,13 @@ B/C를 열기 전에 새롭거나 혼동하는 용어만 한 줄로 푼다. 이�
    추천은 Y — 갈리는 지점은 Z입니다"). 설득하지 않는다.
 3. **결정** — 연구자가 고른다. 기록에 `--prior`·`--prior-reason`·`--ai-recommendation`,
    근거 `--because`·`--evidence`를 붙인다.
-4. **반증 조건** — "이 선택이 틀렸다고 판단할 증거는?" 한 줄. `--falsify`로 기록.
+4. **반증 조건** — 연구를 정의하는 C 결정(question·estimand·primary_outcome·primary_analysis)에만
+   "이 선택이 틀렸다고 판단할 증거는?" 한 줄. 기록 전이면 `--falsify`, 기록 뒤면
+   `decision_tool.py falsify --decision d-000N`. 별도 결정으로 적지 않는다.
+
+선판단·추천·선택은 같은 짧은 선택지 라벨(`A`, `pooled_standard` 등)로 기록하고, 긴 문장은
+`--rationale`에 둔다. 질문 수는 연구자가 치르는 비용이다 — 위 네 필드 밖의 C 결정에는
+선판단만 묻고 반증 조건은 묻지 않는다.
 
 반대할 때는 종류를 밝힌다: 이 자료에서 부적합(unsuitable) / 불확실 / 되지만 차선 /
 선호 차이. 한 번만 말한다. 연구자가 이유를 들어 번복하면 그것이 정상 결과다.

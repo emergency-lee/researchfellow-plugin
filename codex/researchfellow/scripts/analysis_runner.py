@@ -674,15 +674,20 @@ def _carries_synthetic_watermark(data_path: str) -> bool:
                 if data.get("is_synthetic"):
                     return True
                 records = data.get("records") or data.get("survival_records") or []
-                return bool(records and isinstance(records[0], dict) and records[0].get("is_synthetic"))
+                return isinstance(records, list) and any(
+                    isinstance(record, dict) and record.get("is_synthetic")
+                    for record in records
+                )
             if isinstance(data, list):
-                return bool(data and isinstance(data[0], dict) and data[0].get("is_synthetic"))
+                return any(
+                    isinstance(record, dict) and record.get("is_synthetic")
+                    for record in data
+                )
             return False
-        with open(data_path, encoding="utf-8-sig", errors="replace") as f:
-            header = f.readline()
-        headers = [c.strip().strip('"').strip("'").strip().casefold() for c in header.split(",")]
-        return "is_synthetic" in headers
-    except OSError:
+        pandas = _require_pandas()
+        columns = pandas.read_csv(data_path, nrows=0).columns
+        return any(str(column).strip().casefold() == "is_synthetic" for column in columns)
+    except (OSError, UnicodeError, ValueError):
         return False
 
 

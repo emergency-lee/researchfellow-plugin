@@ -2,10 +2,62 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-09-24
+
+Response to the 0.6.0 field retrospective (ISSUE-20260921): the researcher decides and
+states why; the skill supplies the evidence. Shared names and rules: docs/contract-0.8.0.md.
+
+### Added
+
+- Data class `real | supplied_synthetic | generated_fake` with recorded provenance.
+  Researcher-supplied synthetic/public data runs through the regular Steps 9–13 with a
+  `SYNTHETIC/PUBLIC DATA — provenance` watermark; skill-generated fake data stays in
+  rehearsal. Hard gates store the data class they were approved under; a mismatch or
+  missing provenance counts as not approved (`gate_problems`).
+- Non-blocking `validate` warnings: unconfirmed step transitions, completed steps without
+  artifact or SUMMARY.md, rehearsal output without checkpoint, missing synthetic watermark.
+- Step transitions: `decision_tool transition`; the transition question may be skipped only
+  within an explicit, recorded `continuous_run` scope. Level C bundle warning via
+  `--question-ref`. `decision_tool show` and `progress_renderer table` put decisions and the
+  progress table into the chat report. Desk probe recorded as `DESK_PROBED`.
+- Deliberation structure: decision chain (`--because`, `--evidence`, `show --why`, `stale`),
+  prior before reveal (`--prior`, `changed_after_reveal`), engagement dial
+  (`peer` default / `guided` / `fast`), falsification conditions and reviews, reviewer
+  objection responses, assumption cards with researcher sign-off and worry ranking
+  (`assumption_tool.py`), consequence preview on generated fake data
+  (`candidate_preview.py`), pre-declared specification grid (`spec_grid.py`), and claim
+  emphasis marks with spin flags in `claim_map.py`.
+- Descriptive estimators: proportion difference (Wilson, Newcombe method 10, log RR),
+  direct standardization, symmetric Kitagawa decomposition.
+- External analysis registration (`engine: external`, `external_analysis.py register`):
+  code, test, review and result hashes bound into `real_results` and re-checked by the judge.
+- R g-computation targets ATT and ATC and categorical covariates (gcomp rows only).
+- Material intake lists codebook/dictionary siblings; `query_guard --op pairs` ranks live
+  variable-pair structure without cell counts. S2 discovery runs inline without another skill.
+
+### Fixed (review and behavioral test)
+
+- Two adversarial review rounds and a behavioral dialogue test: watermark detection follows
+  the loader's parsing; external evidence paths are confined and bound exactly; the
+  falsification exemption applies only to a same-field Level C decision in force at T0;
+  decision chains do not flag a replacement as stale; the specification grid is anchored in
+  the audit and refuses without a declaration or result time; narrower causal-verb lexicon.
+- `decision_tool falsify` attaches a condition to an already recorded decision;
+  `data_class_unattested` warns when the data class was not attested by the researcher.
+
+### Changed
+
+- Statistical choices are presented as a 2–3 candidate table and chosen by the researcher;
+  one Level C decision per question. Completion reports carry the progress table and the
+  decision evidence, not only paths.
+- Manuscript language is a Level B decision at Step 11 (default: the researcher's language).
+- Telemetry table states that decision, provenance and deliberation events are never sent.
 - Documented the AUGUSTUS outcome-block omission with frozen AF query comparisons,
-  complete ID evidence and60 screening entries (59 papers). Added known-miss block
-  diagnostics and screening-priority guidance. No runtime change or global recall claim;
-  see docs/search-followup-2026-09-13.md.
+  complete ID evidence and60 screening entries (59 papers). No runtime change or global
+  recall claim; see docs/search-followup-2026-09-13.md.
+
+Verification: docs/verification-0.8.0.md (967 tests, host probes, hand calculations,
+review rounds, behavioral dialogue test and its open limits).
 
 ## 0.7.0 - 2026-09-12
 
