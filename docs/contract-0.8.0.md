@@ -99,6 +99,7 @@ Each warning: `{"code": "...", "detail": "...", ...context}`. Codes:
 | `completed_step_missing_summary` | step status `completed` (1–12) and `<step folder>/SUMMARY.md` missing, while `rehearsal.active` is false |
 | `rehearsal_checkpoint_missing` | `rehearsal.active` true, at least one file under `rehearsal/analysis/`, and no `rehearsal/.system/checkpoint.json` |
 | `synthetic_watermark_missing` | K3 |
+| `data_class_unattested` | `data_class` non-null without `data_provenance` attested by the user (`attested_by: "user"` + `attested_at`) — added after the behavioral test, where the host inferred the class from a codebook |
 
 ## K5. Step transitions and continuous run
 
@@ -332,6 +333,11 @@ when none. `decision_tool.py mode --project-dir P` prints `{"engagement_mode": .
 
 `record` gains `--falsify <text>` and `--falsify-step <9|10|11>` (default 10 when
 `--falsify` given). Stored `falsification` = `{"condition": ..., "check_at_step": N}` | null.
+`decision_tool.py falsify --decision d-000N --condition <text> --check-at-step 9|10|11 --source user`
+attaches a falsification to an existing Level C decision as a `falsification_set` record (latest
+wins); `check` and the exemption treat it as that decision's falsification (added after the
+behavioral test: the condition is usually asked after the choice is recorded). The exemption
+also requires the target to be the record in force at T0 for its field (review round 2).
 New kind `falsification_review`: `record --kind falsification_review --because d-000N
 --chosen held|triggered|unclear --rationale <what was observed>`; `--because` exactly one id
 of a decision with a falsification, else exit 1. `decision_tool.py check` output gains
@@ -396,7 +402,10 @@ New `scripts/spec_grid.py`:
   `SPEC_GRID_DECLARED {grid_sha256}`; `run` requires the recomputed hash to equal the latest
   such audit hash, declared before any known real-result time (the embedded hash alone can be
   re-sealed). Declaration is refused when real results exist wherever the judge finds them,
-  including the legacy `analysis/real/results.json` (corrected after review).
+  including the legacy `analysis/real/results.json` (corrected after review). `run` also refuses
+  when no declaration event exists or when results exist without a determinable time. Limit:
+  the audit file is append-only by convention; a deliberately back-dated line is not detected
+  locally (review round 2).
 - `position --project-dir P` — markdown: primary estimate, its rank among estimable specs,
   min/median/max, count of specs whose CI excludes the null, and a one-line sentence.
 No p-values.
