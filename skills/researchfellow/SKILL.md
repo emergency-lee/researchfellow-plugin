@@ -127,13 +127,21 @@ Full procedure: `references/interaction-model.md` §Deliberation; contract
   researcher's own pick and one-line reason *before* showing the recommendation or the
   candidate table. Then reveal and name any difference. Record `--prior`, `--prior-reason`
   (or `--prior-skipped` when they pass — "모르겠다" is a valid prior),
-  `--ai-recommendation`. Never write the prior yourself.
+  `--ai-recommendation`. Never write the prior yourself. Use the **same short option label**
+  for `--prior`, `--ai-recommendation` and `--chosen` (e.g. `A`, `B`, `descriptive`,
+  `pooled_standard`); the full wording goes in `--rationale`. Long free text in `--chosen`
+  makes `changed_after_reveal` compare sentences instead of choices.
 - **Why chain (I13).** Every B/C record names what it rests on: `--because d-000N`
   (upstream decisions) and `--evidence pmid:…|profile:…|cell:…`. `show --why <field>` shows
   the chain; `stale` lists decisions whose ancestor changed — reconfirm them with the
   researcher (record again with the new `--because`).
-- **Falsification condition (I2).** For each Level C decision in peer/guided, ask "이
-  선택이 틀렸다고 판단할 증거는 무엇입니까?" and record `--falsify … --falsify-step 9|10|11`.
+- **Falsification condition (I2).** Only for the Level C decisions that define the study —
+  `question`, `estimand`, `primary_outcome`, `primary_analysis` — ask "이 선택이 틀렸다고 판단할
+  증거는 무엇입니까?" in peer/guided. Record it on that decision: `--falsify … --falsify-step
+  9|10|11` when asked before recording, or afterwards `decision_tool.py falsify --decision
+  d-000N --condition … --check-at-step N --source user`. Never record it as a separate ordinary
+  decision — `check` would not bring it back. Do not ask it for every other Level C choice;
+  the question count is a cost the researcher pays.
   `check` lists `falsification_due`; revisit each with the researcher and record
   `--kind falsification_review --chosen held|triggered|unclear`. A change made because a
   condition was triggered is a pre-committed change, not a post-hoc one.
@@ -303,7 +311,10 @@ declares the batch complete, run this pipeline (details in `references/material-
    (역추출 완료 고지).
 5. **Intake Gate** — batch-confirm reverse-filled drafts, retroactively clear soft gates,
    ask the **data class** individually when data are offered (real clinical data vs
-   synthetic/public data the researcher brought — `state-machine.md` Data class), then run
+   synthetic/public data the researcher brought — `state-machine.md` Data class). Ask even
+   when a codebook says "synthetic": the researcher attests the source, you do not infer it.
+   Write `data_provenance` with `attested_by: "user"` only after their answer
+   (`validate` warns `data_class_unattested` otherwise), then run
    the 3-gate / provenance interview individually. Sibling codebook/dictionary files the
    scanner lists (`sibling_candidates`) are offered to the researcher before any code is
    interpreted.
