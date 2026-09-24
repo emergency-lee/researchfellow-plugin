@@ -80,9 +80,10 @@ Never write MICE because it was planned if only complete cases were analyzed. Do
 the data meet assumptions simply because diagnostics were listed in a plan.
 
 Draft Methods with empty placeholders before results if useful; never fill unknown IRB,
-sample counts, package versions or verification claims with plausible text. English is the
-default manuscript language, while discussion with the user follows their language; follow
-an explicitly requested manuscript language. Journal example styles are starting points,
+sample counts, package versions or verification claims with plausible text. The manuscript
+language is a Level B decision asked at Step 11 entry (`manuscript_language`): default the
+researcher's language, or the target journal's language once a journal is chosen; record it
+and write natively in that language. Journal example styles are starting points,
 not a substitute for the current article-type instructions.
 
 ## Statistical expression

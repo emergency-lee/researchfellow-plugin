@@ -6,7 +6,7 @@ schema labels, dtypes (full-table scan), and aggregate tables. Individual
 records never leave this process.
 
 Usage:
-    python3 query_guard.py --data <path> --op {schema|freq|agg} [--by COL ...]
+    python3 query_guard.py --data <path> --op {schema|freq|agg|pairs} [--by COL ...]
 
 stdout JSON keys (fixed): columns, dtypes, result, suppressed,
 suppression_note, warnings.
@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phi_detect  # noqa: E402
 
 CONTRACT_KEYS = ("columns", "dtypes", "result", "suppressed", "suppression_note", "warnings")
-SUPPORTED_OPS = ("schema", "freq", "agg")
+SUPPORTED_OPS = ("schema", "freq", "agg", "pairs")
 SUPPORTED_EXTS = {".csv", ".tsv"}
 REJECTED_EXTS = {
     ".xlsx", ".xlsm", ".xls", ".sas7bdat", ".parquet", ".dta", ".sav", ".json",
@@ -625,6 +625,78 @@ def build_agg_result(
     return {"by": list(by_cols), "n_rows": len(records), "cells": cells}
 
 
+def build_pairs_result(
+    header: Sequence[str],
+    body: Sequence[Sequence[str]],
+    pii_kinds: Dict[str, str],
+    max_levels: int,
+) -> Dict[str, Any]:
+    """Build a cell-count-free Pearson association summary for eligible pairs."""
+    excluded_pii = [col for col in header if col in pii_kinds]
+    eligible: List[Tuple[int, str]] = []
+    skipped: List[Dict[str, str]] = []
+    for index, col in enumerate(header):
+        if col in pii_kinds:
+            continue
+        level_count = len({row[index] for row in body})
+        if level_count == 0:
+            skipped.append({"column": col, "reason": "no_observed_levels"})
+        elif level_count == 1:
+            skipped.append({"column": col, "reason": "only_one_level"})
+        elif level_count > max_levels:
+            skipped.append({"column": col, "reason": "exceeds_max_levels"})
+        else:
+            eligible.append((index, col))
+
+    pairs: List[Dict[str, Any]] = []
+    n_rows = len(body)
+    for left_pos, (left_index, left_col) in enumerate(eligible):
+        for right_index, right_col in eligible[left_pos + 1:]:
+            row_totals: Dict[str, int] = {}
+            col_totals: Dict[str, int] = {}
+            observed: Dict[Tuple[str, str], int] = {}
+            for row in body:
+                left_value = row[left_index]
+                right_value = row[right_index]
+                row_totals[left_value] = row_totals.get(left_value, 0) + 1
+                col_totals[right_value] = col_totals.get(right_value, 0) + 1
+                cell = (left_value, right_value)
+                observed[cell] = observed.get(cell, 0) + 1
+
+            n_levels = len(row_totals)
+            m_levels = len(col_totals)
+            if n_rows == 0 or n_levels < 2 or m_levels < 2:
+                continue
+            chi2 = 0.0
+            min_expected = math.inf
+            for left_value, left_total in row_totals.items():
+                for right_value, right_total in col_totals.items():
+                    expected = left_total * right_total / n_rows
+                    min_expected = min(min_expected, expected)
+                    actual = observed.get((left_value, right_value), 0)
+                    chi2 += (actual - expected) ** 2 / expected
+
+            df = (n_levels - 1) * (m_levels - 1)
+            pairs.append({
+                "columns": [left_col, right_col],
+                "chi2": chi2,
+                "df": df,
+                "chi2_per_df": chi2 / df,
+                "cramers_v": math.sqrt(chi2 / (n_rows * (min(n_levels, m_levels) - 1))),
+                "min_expected": min_expected,
+                "reliable": min_expected >= 5,
+            })
+
+    # Python's stable sort keeps the source column order for equal scores.
+    pairs.sort(key=lambda item: item["chi2_per_df"], reverse=True)
+    return {
+        "pairs": pairs,
+        "excluded_pii_columns": excluded_pii,
+        "skipped_columns": skipped,
+        "notes": ["빈 문자열은 freq와 같이 별도 수준으로 취급합니다."],
+    }
+
+
 def _drop_singleton_cells(
     cells: Sequence[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], int]:
@@ -647,6 +719,8 @@ def _resolve_by(header: Sequence[str], by_cols: Optional[Sequence[str]], op: str
     requested = list(by_cols or [])
     if op == "schema":
         return []
+    if op == "pairs" and requested:
+        raise GuardError("invalid_argument", "--by is not supported for pairs")
     if not requested:
         if op == "freq":
             raise GuardError("invalid_argument", "--by is required for freq")
@@ -660,9 +734,16 @@ def _resolve_by(header: Sequence[str], by_cols: Optional[Sequence[str]], op: str
 # ---------------------------------------------------------------------------
 # Public driver
 # ---------------------------------------------------------------------------
-def run_query(path: str, op: str, by_cols: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+def run_query(
+    path: str,
+    op: str,
+    by_cols: Optional[Sequence[str]] = None,
+    max_levels: int = 20,
+) -> Dict[str, Any]:
     if op not in SUPPORTED_OPS:
         raise GuardError("invalid_argument", "unsupported op")
+    if not isinstance(max_levels, int) or max_levels < 1:
+        raise GuardError("invalid_argument", "--max-levels must be a positive integer")
     header, body = split_header_body(load_rows(path))
     dtypes = {
         header[i]: infer_dtype([row[i] for row in body])
@@ -677,6 +758,8 @@ def run_query(path: str, op: str, by_cols: Optional[Sequence[str]] = None) -> Di
         result: Dict[str, Any] = build_schema_result(len(records), len(header))
     elif op == "freq":
         result = build_freq_result(records, resolved_by, pii_kinds)
+    elif op == "pairs":
+        result = build_pairs_result(header, body, pii_kinds, max_levels)
     else:
         result = build_agg_result(records, resolved_by, dtypes, pii_kinds, warnings)
 
@@ -737,6 +820,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--by", nargs="+", default=[], metavar="COL",
         help="Grouping columns for freq/agg",
     )
+    parser.add_argument(
+        "--max-levels", type=int, default=20,
+        help="Maximum distinct levels per column for pairs (default: 20)",
+    )
     return parser
 
 
@@ -745,7 +832,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         if not os.path.isfile(args.data):
             raise GuardError("io_error", "data file not found")
-        payload = run_query(args.data, args.op, args.by)
+        payload = run_query(args.data, args.op, args.by, args.max_levels)
         _emit(payload)
         return 0
     except GuardError as exc:

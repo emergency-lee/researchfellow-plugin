@@ -100,16 +100,28 @@ the clear path immediately — do not exhaust the bank.* (Rigidity is the failur
 
 ---
 
-## S2 — Data-first discovery (stub, requirement-satisfying)
+## S2 — Data-first discovery (inline minimum)
 
-P0 hands off rather than implementing discovery inline.
+The researcher has data but no question yet. Run this minimum inline; it needs no other
+skill. `/retrospective-autoresearch` is an optional deeper tool — mention it only if it is
+actually present in this session's skill list, never as the only path.
 
 1. Record `entry_point.id = "S2"`.
-2. Tell the user, verbatim intent:
-   > "데이터로 어떤 연구가 가능한지 폭넓게 발굴하려면 **`/retrospective-autoresearch`**
-   > 스킬을 사용하세요. 데이터셋에서 10~20개의 가설 후보 포트폴리오를 자동으로 뽑아 줍니다.
-   > 그 스킬에서 유망한 방향을 고르신 뒤 다시 오시면, 그 지점부터 이어서 설계해 드릴게요."
-3. On return with a chosen hypothesis → join the **S1 clear path**.
+2. Take the data through Layer 2 intake first (scan, PHI screen, **data class question**,
+   codebook/dictionary siblings listed by the scanner). Ask for the codebook before
+   interpreting codes; never report code meanings as fact without it.
+3. **Schema profile** — `query_guard.py --op schema` and `--op freq` for the key columns:
+   N, columns, level counts, missingness. Report aggregates only.
+4. **Live-structure table** — `query_guard.py --op pairs` ranks column pairs by
+   `chi2_per_df` (with `cramers_v`, and `reliable` when all expected counts ≥ 5). Show the
+   top rows as a table. For supplied synthetic data this is the key diagnostic: only
+   structure the generator planted is alive; questions resting on independent pairs cannot
+   produce findings. Say that plainly.
+5. **Candidate questions (3)** — each a one-line PICO sketch, the pair(s) it rests on,
+   its information (N, events per group), and which estimand/route it would need with
+   its execution support (`execution-support.md`). Present as a table; the researcher picks
+   (Level C, one question). Record with `decision_tool.py record --field question`.
+6. On pick → join the **S1 clear path** with the chosen question.
 
 ---
 
@@ -251,7 +263,7 @@ On selection (or S1 start), set `state.json.entry_point`:
 | Entry | Arrival |
 |---|---|
 | S1 idea | Step 1–2 (interview result becomes the `idea.json` draft) |
-| S2 discovery | `/retrospective-autoresearch` → on return, join S1 clear path → Step 1 |
+| S2 discovery | inline minimum (profile → live-structure table → 3 candidates) → S1 clear path → Step 1 |
 | S3 new manuscript | material-driven, Step 6 (SAP) … Step 11 (Manuscript) |
 | S4 revise | Step 11 re-entry (manuscript registered `imported`) |
 | S5 reviewer | Step 13 Revision Loop (round 1) |

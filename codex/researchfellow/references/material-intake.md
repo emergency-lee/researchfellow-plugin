@@ -71,6 +71,11 @@ python3 ${RF_SKILL_ROOT}/scripts/material_scanner.py \
   `finding_count`). Either shape feeds the same `flags` channel (`phi_suspect`).
 - `rule_role_hint.certainty == "strong"` ⇒ `needs_llm:false` — the rule already decided;
   do **not** spend an LLM call on it. Classify only the `llm_batch_needed` set in Stage 2.
+- Tabular data entries carry `sibling_candidates[]` — files in the same directory whose names
+  look like a codebook, dictionary, layout, readme or summary (`{path, reason}`). They are
+  listed, never copied or read. Before interpreting any code value, offer them to the
+  researcher: "같은 폴더에 코드북으로 보이는 파일이 있습니다 — 함께 가져올까요?" Codes are not
+  reported as fact without a codebook or the researcher's confirmation.
 - PDFs carry `excerpt_source: "host_llm_read"` and no extracted text — you Read the first
   1–2 pages yourself when you need the excerpt (the scanner never extracts PDF text).
 - `excerpt_source: "unscreened"` means the masking engine was unavailable or errored and
@@ -293,8 +298,12 @@ Ask when `analysis_output` is confirmed (verbatim):
 
 ```
 python3 ${RF_SKILL_ROOT}/scripts/query_guard.py \
-    --data <path> --op {schema|freq|agg} [--by COL ...]
+    --data <path> --op {schema|freq|agg|pairs} [--by COL ...] [--max-levels N]
 ```
+
+`--op pairs` returns, per column pair with 2..N levels (default 20), `chi2`, `df`,
+`chi2_per_df`, `cramers_v`, `min_expected`, `reliable` — no cell counts, no p-values;
+PII columns are listed in `excluded_pii_columns`, other exclusions in `skipped_columns`.
 
 stdout JSON (필드명 고정):
 

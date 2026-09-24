@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Mapping, Optional
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analysis_contract import (
     AnalysisContractError,
+    attach_results_sha256,
     counts_from_individual,
     default_legacy_spec,
     emit_script_via_backend_or_none,
@@ -37,6 +38,7 @@ from analysis_contract import (
     validate_plan,
 )
 try:
+    import state_tool
     from state_tool import check_real_data_gates, detect_schema
     from rf_paths import (
         resolve_analysis_output_dir,
@@ -47,6 +49,7 @@ try:
         resolve_state_path,
     )
 except ImportError:  # pragma: no cover - fallback to legacy gates.json path
+    state_tool = None
     check_real_data_gates = None
     detect_schema = None
     resolve_analysis_output_dir = None
@@ -586,7 +589,12 @@ def _counts_from_df(df) -> Dict[str, int]:
     return counts_from_individual(df)
 
 
-def _load_data(data_path: str, dtype: Optional[Dict[str, type]] = None):
+def _load_data(
+    data_path: str,
+    dtype: Optional[Dict[str, type]] = None,
+    *,
+    descriptive: bool = False,
+):
     """Load individual records or aggregate counts. Does not fit models."""
     individual_df = None
     try:
@@ -598,7 +606,7 @@ def _load_data(data_path: str, dtype: Optional[Dict[str, type]] = None):
             records = data.get("records")
             if records:
                 individual_df = _load_records_df(records)
-                counts = _counts_from_df(individual_df)
+                counts = {"total": int(len(individual_df))} if descriptive else _counts_from_df(individual_df)
             else:
                 raw_counts = data.get("row_counts", data)
                 if not isinstance(raw_counts, dict):
@@ -606,7 +614,7 @@ def _load_data(data_path: str, dtype: Optional[Dict[str, type]] = None):
                 counts = raw_counts
         else:
             individual_df = _read_csv_df(data_path, dtype=dtype)
-            counts = _counts_from_df(individual_df)
+            counts = {"total": int(len(individual_df))} if descriptive else _counts_from_df(individual_df)
     except MissingDependency as exc:
         print(
             f"ERROR: this analysis requires '{exc.dep}' but it is not installed. "
@@ -659,20 +667,81 @@ def _carries_synthetic_watermark(data_path: str) -> bool:
     """True when the input carries synth_builder's in-band watermark. Real-data
     analysis refuses such input outright (guardrail #1, enforced in code)."""
     try:
-        if data_path.endswith(".json"):
-            with open(data_path) as f:
+        if data_path.lower().endswith(".json"):
+            with open(data_path, encoding="utf-8-sig") as f:
                 data = json.load(f)
             if isinstance(data, dict):
                 if data.get("is_synthetic"):
                     return True
                 records = data.get("records") or data.get("survival_records") or []
                 return bool(records and isinstance(records[0], dict) and records[0].get("is_synthetic"))
+            if isinstance(data, list):
+                return bool(data and isinstance(data[0], dict) and data[0].get("is_synthetic"))
             return False
-        with open(data_path, encoding="utf-8", errors="replace") as f:
+        with open(data_path, encoding="utf-8-sig", errors="replace") as f:
             header = f.readline()
-        return "is_synthetic" in [c.strip().strip('"') for c in header.split(",")]
+        headers = [c.strip().strip('"').strip("'").strip().casefold() for c in header.split(",")]
+        return "is_synthetic" in headers
     except OSError:
         return False
+
+
+def validate_real_project_for_registration(project_dir: str) -> Tuple[Optional[dict], str]:
+    """Run the runner's shared state/gate/QC checks without executing an analysis."""
+    state_path = resolve_state_path(project_dir) if resolve_state_path else os.path.join(project_dir, "state.json")
+    gates_path = os.path.join(project_dir, "gates.json")
+    state: Optional[dict] = None
+    if os.path.exists(state_path):
+        try:
+            with open(state_path, encoding="utf-8") as handle:
+                state = json.load(handle)
+        except (json.JSONDecodeError, OSError, UnicodeError):
+            raise AnalysisContractError("state.json exists but is unreadable") from None
+        if not isinstance(state, dict):
+            raise AnalysisContractError("state.json must be a JSON object")
+        data_class = "real" if state.get("data_class") is None else state.get("data_class")
+        if data_class == "generated_fake":
+            raise AnalysisContractError("data_class generated_fake cannot be registered as real analysis")
+        if data_class not in ("real", "supplied_synthetic"):
+            raise AnalysisContractError("state data_class is invalid")
+        if check_real_data_gates is None or detect_schema is None:
+            raise AnalysisContractError("shared real-data gate validation is unavailable")
+        try:
+            ok, missing = check_real_data_gates(state, project_dir)
+        except (TypeError, AttributeError, ValueError):
+            raise AnalysisContractError("state.json has an invalid shape") from None
+        if not ok:
+            if "state_integrity" in missing:
+                raise AnalysisContractError("state integrity violations block real analysis")
+            raise AnalysisContractError(f"missing required real-data gate approvals: {missing}")
+    elif os.path.exists(gates_path):
+        data_class = "real"
+        try:
+            with open(gates_path, encoding="utf-8") as handle:
+                gates = json.load(handle)
+        except (json.JSONDecodeError, OSError, UnicodeError):
+            raise AnalysisContractError("gates.json exists but is unreadable") from None
+        required = {"4", "5", "9"}
+        if not isinstance(gates, dict) or any(gates.get(k) is not None and not isinstance(gates.get(k), dict) for k in required):
+            raise AnalysisContractError("gates.json has an invalid shape")
+        missing = {g for g in required if not isinstance(gates.get(g), dict) or gates[g].get("status") != "approved"}
+        if missing:
+            raise AnalysisContractError(f"missing required real-data gate approvals: {sorted(missing)}")
+    else:
+        raise AnalysisContractError("no gate approval record found")
+
+    qc_path = (resolve_qc_report_path(project_dir) if resolve_qc_report_path
+               else os.path.join(project_dir, "qc-report.json"))
+    if not os.path.exists(qc_path):
+        raise AnalysisContractError("QC report not found")
+    try:
+        with open(qc_path, encoding="utf-8") as handle:
+            qc = json.load(handle)
+    except (json.JSONDecodeError, OSError, UnicodeError):
+        raise AnalysisContractError("QC report is unreadable") from None
+    if not isinstance(qc, dict) or qc.get("has_critical") is not False:
+        raise AnalysisContractError("QC report must contain has_critical:false")
+    return state, data_class
 
 
 def run_rehearsal(
@@ -719,6 +788,8 @@ def run_real(
     # Legacy gates.json is accepted only when state is genuinely absent.
     state_path = resolve_state_path(project_dir) if resolve_state_path else os.path.join(project_dir, "state.json")
     gates_path = os.path.join(project_dir, "gates.json")
+    state: Optional[dict] = None
+    data_class = "real"
 
     if os.path.exists(state_path):
         try:
@@ -730,6 +801,13 @@ def run_real(
             sys.exit(1)
         if not isinstance(state, dict):
             print("ERROR: state.json must be a JSON object. Fix it before real analysis.", file=sys.stderr)
+            sys.exit(1)
+        data_class = "real" if state.get("data_class") is None else state.get("data_class")
+        if data_class == "generated_fake":
+            print("ERROR: data_class generated_fake cannot be used for real analysis.", file=sys.stderr)
+            sys.exit(1)
+        if data_class not in ("real", "supplied_synthetic"):
+            print("ERROR: state data_class is invalid. Fix it before real analysis.", file=sys.stderr)
             sys.exit(1)
         if check_real_data_gates is None or detect_schema is None:
             print("ERROR: shared real-data gate validation is unavailable. "
@@ -749,7 +827,28 @@ def run_real(
                 print("ERROR: State integrity violations block real analysis. "
                       "Run state_tool.py validate and repair before retrying.", file=sys.stderr)
             else:
-                print(f"ERROR: Missing required real-data gate approvals: {missing}", file=sys.stderr)
+                detail = ""
+                if state_tool is not None:
+                    try:
+                        gate_report, _gate_exit = state_tool.do_gate_check(
+                            state, "real-analysis", project_dir,
+                        )
+                    except (TypeError, AttributeError, ValueError):
+                        gate_report = {}
+                    problems = gate_report.get("gate_problems", []) if isinstance(gate_report, dict) else []
+                    labels = [
+                        f"{item.get('gate')}:{item.get('reason')}"
+                        for item in problems
+                        if isinstance(item, dict)
+                        and isinstance(item.get("gate"), str)
+                        and isinstance(item.get("reason"), str)
+                    ]
+                    if labels:
+                        detail = f" (gate problems: {', '.join(labels)})"
+                print(
+                    f"ERROR: Missing required real-data gate approvals: {missing}{detail}",
+                    file=sys.stderr,
+                )
             sys.exit(1)
     elif os.path.exists(gates_path):
         try:
@@ -812,7 +911,7 @@ def run_real(
               "require explicit boolean false.", file=sys.stderr)
         sys.exit(1)
 
-    return _execute_mode(
+    result = _execute_mode(
         source="real",
         project_dir=project_dir,
         data_path=data_path,
@@ -821,6 +920,15 @@ def run_real(
         output_dir=output_dir,
         watermark=None,
     )
+    result["data_class"] = data_class
+    if data_class == "supplied_synthetic":
+        provenance = state.get("data_provenance") if isinstance(state, dict) else None
+        source_description = provenance.get("source_description") if isinstance(provenance, dict) else None
+        if not isinstance(source_description, str) or not source_description.strip():
+            print("ERROR: supplied_synthetic state is missing data provenance source_description.", file=sys.stderr)
+            sys.exit(1)
+        result["watermark"] = f"SYNTHETIC/PUBLIC DATA — provenance: {source_description.strip()}"
+    return attach_results_sha256(result)
 
 
 def _execute_mode(
@@ -838,7 +946,16 @@ def _execute_mode(
         spec = validate_plan(raw_plan, purpose="execute") if raw_plan else None
         if source == "real" and plan_enables_test_mode(raw_plan, spec):
             raise AnalysisContractError("test_mode is not allowed for real analysis")
-        individual_df, counts = _load_data(data_path, dtype=_gee_cluster_csv_dtype(spec))
+        is_descriptive = bool(spec and spec.get("primary_method") in {
+            "proportion_difference", "direct_standardization", "kitagawa_decomposition",
+        })
+        if is_descriptive and not data_path.lower().endswith(".csv"):
+            raise AnalysisContractError("descriptive estimators require individual-level CSV input")
+        individual_df, counts = _load_data(
+            data_path,
+            dtype=_gee_cluster_csv_dtype(spec),
+            descriptive=is_descriptive,
+        )
         if spec is None:
             spec = default_legacy_spec(individual=individual_df is not None)
             if spec["primary_method"] == "aggregate":
@@ -903,6 +1020,9 @@ def main():
     if args.mode in ("real", "rehearsal") and not args.data_path:
         print(f"ERROR: --data-path required for {args.mode} mode", file=sys.stderr)
         sys.exit(1)
+    if args.mode == "synthetic" and args.plan_path and not args.data_path:
+        print("ERROR: --data-path required for planned synthetic analysis mode", file=sys.stderr)
+        sys.exit(1)
 
     # plan mode: emit a candidate R script + precondition report. No gates
     # (planning). Data is optional (used only for preconditions).
@@ -939,7 +1059,17 @@ def main():
 
     print(f"Running {args.mode} analysis...")
 
-    if args.mode == "synthetic":
+    if args.mode == "synthetic" and args.plan_path:
+        result = _execute_mode(
+            source="synthetic",
+            project_dir=args.project_dir,
+            data_path=args.data_path,
+            sap_version=args.sap_version,
+            plan_path=args.plan_path,
+            output_dir=output_dir,
+            watermark="NOT REAL DATA — SYNTHETIC MODE",
+        )
+    elif args.mode == "synthetic":
         result = run_synthetic(args.project_dir, args.sap_version)
     elif args.mode == "rehearsal":
         result = run_rehearsal(

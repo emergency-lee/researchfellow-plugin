@@ -2,10 +2,15 @@
      Default = RETROSPECTIVE OBSERVATIONAL (cohort/case-control/cross-sectional) →
      STROBE, plus RECORD when data are routinely collected (EMR/claims/registry).
      Prediction models → adapt to current TRIPOD+AI instead; diagnostic accuracy → STARD.
-     Language: author the manuscript natively in English from the start — do NOT draft in
-     another language and translate, which leaves calqued syntax and reads awkwardly. Keep
-     working notes/registry in the team's language; honor an explicit request for another
-     manuscript language.
+     Language: a Level B decision at Step 11 entry (decision field `manuscript_language`).
+     Default = the researcher's language; once a target journal is chosen, that journal's
+     language. Whatever is chosen, author natively in it from the start — do NOT draft in
+     one language and translate, which leaves calqued syntax. Keep working notes/registry
+     in the team's language.
+     Data class: when state.data_class is supplied_synthetic, the title line and every
+     table/figure caption carry "SYNTHETIC/PUBLIC DATA — provenance: <source>" (state_tool
+     validate warns when the first 20 lines lack it). Results/Conclusions describe the
+     supplied data, never patients.
      Voice: match a target journal's structured-abstract labels — see
      references/exemplars/observational-manuscript-style.md.
      Coverage is keyword-screened by scripts/checklist_map.py, not substantively verified.
@@ -15,7 +20,8 @@
      manuscripts. Rehearsal-only copies may contain complete practice results, prominently
      watermarked, under research/rehearsal/; see references/synthetic-data.md.
      Claim anchors (claim_map.py): place beside a numeric claim or assertion.
-     Grammar: <!-- claim: <kind>:<id> -->  where kind is table | figure | text.
+     Grammar: <!-- claim: <kind>:<id> [emphasis=headline|supporting|exploratory] [prespecified=yes|no] -->
+     where kind is table | figure | text. Emphasis is assigned by the researcher.
      Examples live in Results (table:2, figure:1). -->
 
 # {{title}}

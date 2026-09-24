@@ -5,8 +5,9 @@ Serves a single interactive page (S1 PICO interview or the 13-step dashboard,
 templates/desk/desk.html) on 127.0.0.1, waits for exactly one submission, writes
 the answers to <project-dir>/desk/answers-<session>.json, and exits. The host
 LLM launches this in the background, the browser opens, and the LLM continues
-when the process ends. The server never touches state.json or audit.jsonl —
-rendering and collecting only; all state writing stays with the host LLM.
+when the process ends. The server never touches state.json. A headless probe
+may append one metadata-only DESK_PROBED event; all other state writing stays
+with the host LLM.
 
 Enhancement, not dependency: if this can't run (headless SSH, no port, timeout,
 or the user clicks "그냥 채팅으로 할게요"), the chat procedures in
@@ -84,6 +85,29 @@ def is_likely_headless() -> Tuple[bool, List[str]]:
         if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
             signals.append("linux:no-display")
     return (len(signals) > 0, signals)
+
+
+def _append_probe_audit(project_dir: str, likely_headless: bool) -> None:
+    system_dir = os.path.join(project_dir, ".system")
+    if not os.path.isdir(system_dir):
+        return
+    audit_path = os.path.join(system_dir, "audit.jsonl")
+    event = {
+        "timestamp": _now_iso(),
+        "event": "DESK_PROBED",
+        "details": {"likely_headless": bool(likely_headless)},
+    }
+    try:
+        prefix = ""
+        if os.path.isfile(audit_path) and os.path.getsize(audit_path) > 0:
+            with open(audit_path, "rb") as file:
+                file.seek(-1, os.SEEK_END)
+                if file.read(1) != b"\n":
+                    prefix = "\n"
+        with open(audit_path, "a", encoding="utf-8") as file:
+            file.write(prefix + json.dumps(event, ensure_ascii=False) + "\n")
+    except Exception:
+        print("desk_server: headless probe audit append failed", file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +321,7 @@ def main() -> None:
                         help="Print {likely_headless, signals} as JSON and exit 0")
     parser.add_argument("--view", choices=("s1_interview", "dashboard"))
     parser.add_argument("--payload", help="Path to the payload JSON the LLM prepared")
-    parser.add_argument("--project-dir", default="research")
+    parser.add_argument("--project-dir")
     parser.add_argument("--session-id", help="Caller-chosen id — answer/session file names derive from it")
     parser.add_argument("--port-start", type=int, default=4321)
     parser.add_argument("--timeout-min", type=float, default=DEFAULT_TIMEOUT_MIN)
@@ -307,8 +331,12 @@ def main() -> None:
     if args.probe_headless:
         headless, signals = is_likely_headless()
         print(json.dumps({"likely_headless": headless, "signals": signals}))
+        if args.project_dir is not None:
+            _append_probe_audit(args.project_dir, headless)
         sys.exit(0)
 
+    if args.project_dir is None:
+        args.project_dir = "research"
     if not (args.view and args.payload and args.session_id):
         parser.error("--view, --payload and --session-id are required (or use --probe-headless)")
     sys.exit(serve(args))

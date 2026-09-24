@@ -96,6 +96,12 @@ EXT_MAP: Dict[str, Tuple[str, str]] = {
 
 CODE_EXTS = {".py", ".r", ".sql", ".do", ".ipynb", ".sas"}
 
+SIBLING_NAME_MARKERS = (
+    "codebook", "dictionary", "data_dict", "readme", "summary", "layout", "schema",
+    "코드북", "사전", "변수", "설명",
+)
+SIBLING_EXTENSIONS = {".txt", ".md", ".pdf", ".docx", ".xlsx", ".csv", ".json"}
+
 
 # ---------------------------------------------------------------------------
 # Stage 0 — format detection (extension + magic bytes)
@@ -751,6 +757,55 @@ def expand_inputs(inputs: List[str]) -> List[str]:
     return out
 
 
+def sibling_candidates(path: str, scanned_paths: Optional[set] = None) -> List[Dict[str, str]]:
+    """List matching sibling filenames without reading or copying their contents."""
+    parent = os.path.dirname(os.path.abspath(path))
+    display_parent = os.path.dirname(path)
+    parent_real = os.path.realpath(parent)
+    scanned_paths = scanned_paths or set()
+    scanned_abs = {os.path.abspath(p) for p in scanned_paths}
+    scanned_real = {os.path.realpath(p) for p in scanned_paths}
+    candidates: List[Dict[str, str]] = []
+
+    try:
+        with os.scandir(parent) as entries:
+            siblings = sorted(entries, key=lambda entry: entry.name.casefold())
+    except OSError:
+        return candidates
+
+    for sibling in siblings:
+        ext = os.path.splitext(sibling.name)[1].lower()
+        if ext not in SIBLING_EXTENSIONS:
+            continue
+        lowered_name = sibling.name.casefold()
+        marker = next((item for item in SIBLING_NAME_MARKERS if item.casefold() in lowered_name), None)
+        if marker is None:
+            continue
+
+        sibling_abs = os.path.abspath(os.path.join(parent, sibling.name))
+        sibling_real = os.path.realpath(sibling_abs)
+        if sibling_abs in scanned_abs or sibling_real in scanned_real:
+            continue
+
+        # Symlink targets are only eligible when they remain within this exact
+        # directory. Scandir and stat inspect directory metadata only; contents
+        # are left untouched.
+        try:
+            if sibling.is_symlink():
+                if os.path.commonpath((parent_real, sibling_real)) != parent_real:
+                    continue
+                if not sibling.is_file(follow_symlinks=True):
+                    continue
+            elif not sibling.is_file(follow_symlinks=False):
+                continue
+        except (OSError, ValueError):
+            continue
+
+        display_path = os.path.join(display_parent, sibling.name) if display_parent else sibling.name
+        candidates.append({"path": display_path, "reason": f"name_match:{marker}"})
+    return candidates
+
+
 def copy_material(path: str, file_hash: str, materials_dir: str) -> str:
     os.makedirs(materials_dir, exist_ok=True)
     base = os.path.basename(path)
@@ -822,6 +877,7 @@ def run_phi_screen(original_path: str, material_id: str, project_dir: str) -> Di
 def scan(inputs: List[str], paste_refs: str, project_dir: str,
          no_copy: bool, phi_screen: bool) -> Dict[str, Any]:
     files = expand_inputs(inputs)
+    scanned_paths = {os.path.abspath(path) for path in files}
     materials_dir = resolve_materials_dir(project_dir)
     start_idx = next_material_index(project_dir)
 
@@ -857,6 +913,8 @@ def scan(inputs: List[str], paste_refs: str, project_dir: str,
             "excerpt_source": scan_result["excerpt_source"],
             "phi": scan_result.get("phi", {"screened": False}),
         }
+        if fmt == "tabular":
+            entry["sibling_candidates"] = sibling_candidates(path, scanned_paths)
         entries.append(entry)
 
     # lineage across the whole batch
