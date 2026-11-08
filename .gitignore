@@ -11,3 +11,7 @@ skills/researchfellow/scripts/r/library/
 /research/
 /output/
 /tmp/
+
+# Local AI agent configuration and state
+.claude/
+.codex/
