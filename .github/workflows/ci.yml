@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,12 +21,20 @@ jobs:
         with:
           r-version: 'release'
           use-public-rspm: true
-      - name: Install scoped R dependencies
-        run: |
-          mkdir -p "$RUNNER_TEMP/rf-r-library"
-          echo "R_LIBS_USER=$RUNNER_TEMP/rf-r-library" >> "$GITHUB_ENV"
-          Rscript --vanilla -e 'lib <- commandArgs(TRUE)[1]; pkgs <- c("jsonlite", "sandwich", "logistf", "mice"); install.packages(pkgs, lib=lib, repos="https://cloud.r-project.org"); stopifnot(all(vapply(pkgs, requireNamespace, logical(1), quietly=TRUE, lib.loc=lib)))' "$RUNNER_TEMP/rf-r-library"
       - name: Check Codex skill packaging
         run: python scripts/build_codex_skill.py --check
+      - name: Install scoped R dependencies
+        run: |
+          # GITHUB_ENV only applies to later steps. Make imports visible during
+          # installation and namespace checks in this step as well.
+          export R_LIBS_USER="$RUNNER_TEMP/rf-r-library"
+          mkdir -p "$R_LIBS_USER"
+          echo "R_LIBS_USER=$R_LIBS_USER" >> "$GITHUB_ENV"
+          Rscript -e '
+            lib <- Sys.getenv("R_LIBS_USER")
+            pkgs <- c("jsonlite", "sandwich", "logistf", "mice")
+            install.packages(pkgs, lib=lib, repos=Sys.getenv("RSPM", "https://cloud.r-project.org"))
+            for (pkg in pkgs) loadNamespace(pkg, lib.loc=lib)
+          '
       - name: Run trust-foundation suite
         run: python -m pytest tests/ -v
