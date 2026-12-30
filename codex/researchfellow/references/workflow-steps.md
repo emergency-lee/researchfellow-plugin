@@ -418,9 +418,9 @@ execution evidence and completed result contract. Generated-code existence does 
 1. Generate from `templates/manuscript-template.md`; Methods must match the actual verified
    analysis and disclose departures from protocol/SAP, not merely copy planned methods.
    **Manuscript language is a Level B decision at Step 11 entry** (`manuscript_language`):
-   default the researcher's language; once a target journal is chosen, that journal's
-   language. Record it, then author natively in it — do not draft in one language and
-   translate. `supplied_synthetic`: title line and every caption carry the
+   default to English regardless of the language of the notes or request. Record explicit
+   choices and honor them. If a target journal requires a conflicting language, surface
+   the conflict and retain the journal constraint. Author natively in the chosen language. `supplied_synthetic`: title line and every caption carry the
    `SYNTHETIC/PUBLIC DATA — provenance` label.
 2. **Emphasis is the researcher's.** Before drafting Abstract/Discussion, list the key
    findings and have the researcher mark each headline / supporting / exploratory. Anchor

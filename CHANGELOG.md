@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.8.3
+
+- Default scientific writing to English even when notes are in Korean. Record explicit
+  language choices and surface conflicts with journal requirements.
+- Ship the updated Plain Science guide for Claude Code and Codex.
+
 ## 0.8.2
 
 - Expand Plain Science with worked revisions of full paragraphs, a structured

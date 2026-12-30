@@ -81,9 +81,10 @@ the data meet assumptions simply because diagnostics were listed in a plan.
 
 Draft Methods with empty placeholders before results if useful; never fill unknown IRB,
 sample counts, package versions or verification claims with plausible text. The manuscript
-language is a Level B decision asked at Step 11 entry (`manuscript_language`): default the
-researcher's language, or the target journal's language once a journal is chosen; record it
-and write natively in that language. Journal example styles are starting points,
+language is a Level B decision at Step 11 entry (`manuscript_language`). Default to
+English regardless of input language. Record and honor explicit choices. Surface any
+conflict with the target journal's language requirements and retain those constraints.
+Write natively in the chosen language. Journal example styles are starting points,
 not a substitute for the current article-type instructions.
 
 ## Statistical expression

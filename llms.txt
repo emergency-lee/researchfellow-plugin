@@ -11,7 +11,7 @@ on a user's behalf. Follow the steps in order; each has a verification command.
 
 ## Identity
 
-- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.8.2)
+- Plugin name: `researchfellow` (manifest: `.claude-plugin/plugin.json`, v0.8.3)
 - Optional standalone editor: `skills/plain-science/SKILL.md`. In Steps 11–13 use the embedded editorial guidance without leaving the research workflow.
 - Workflow skill: `skills/researchfellow/SKILL.md` (router; details live in `references/`)
 - Two command names (aliases, identical behavior): `/rf` (primary) and `/researchfellow`.

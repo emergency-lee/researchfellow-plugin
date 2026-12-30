@@ -9,7 +9,10 @@ govern what may be said. A smoother sentence cannot settle a scientific dispute.
 
 ## 11 · Write for the reader
 
-Work in the recorded manuscript language and target journal format. For an imported
+Work in the recorded manuscript language and target journal format. At Step 11, the
+Level B language decision defaults to English regardless of input language. Record
+explicit choices and surface conflicts with journal requirements while retaining those
+constraints. For an imported
 draft, separate the author's wording from verified findings. Keep unresolved claims
 out of real Results. For a line edit, leave the surrounding structure intact.
 

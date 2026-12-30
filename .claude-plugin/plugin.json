@@ -1,6 +1,6 @@
 {
   "name": "researchfellow",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "AI co-researcher for retrospective clinical research — idea to manuscript in 13 steps, PHI stays local",
   "keywords": [
     "research",

@@ -3,9 +3,9 @@
      STROBE, plus RECORD when data are routinely collected (EMR/claims/registry).
      Prediction models → adapt to current TRIPOD+AI instead; diagnostic accuracy → STARD.
      Language: a Level B decision at Step 11 entry (decision field `manuscript_language`).
-     Default = the researcher's language; once a target journal is chosen, that journal's
-     language. Whatever is chosen, author natively in it from the start — do NOT draft in
-     one language and translate, which leaves calqued syntax. Keep working notes/registry
+     Default to English regardless of input language. Record and honor explicit choices.
+     Surface conflicts with target journal requirements and retain those constraints.
+     Author natively in the chosen language from the start. Keep working notes/registry
      in the team's language.
      Data class: when state.data_class is supplied_synthetic, the title line and every
      table/figure caption carry "SYNTHETIC/PUBLIC DATA — provenance: <source>" (state_tool
