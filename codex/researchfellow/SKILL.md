@@ -61,6 +61,8 @@ not prohibited; only their promotion into a real manuscript is forbidden.
 
 ## Manuscript delivery
 
+For writing and revision in Steps 11–13, use the bundled
+[Plain Science editing guide](references/manuscript-editing.md) before final checks.
 For manuscript/PDF/DOCX requests, read the manuscript delivery section of
 [reporting-and-interpretation.md](references/reporting-and-interpretation.md).
 Deliver the research manuscript, not the testing report. A host renderer is required;

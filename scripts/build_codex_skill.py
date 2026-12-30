@@ -216,6 +216,20 @@ def plan_build(repo: Path) -> Tuple[Dict[str, bytes], Dict[str, str]]:
             else:
                 planned[_posix(rel)] = src.read_bytes()
 
+    # Ship the sibling writing skill as local reading material, not a nested
+    # discoverable SKILL.md. Keep its own relative links intact.
+    writing = Path("skills/plain-science")
+    guide = Path("references/plain-science")
+    for rel in ("SKILL.md", "references/wording.md", "references/structure.md", "references/evidence.md"):
+        src = writing / rel
+        dest = guide / ("guide.md" if rel == "SKILL.md" else rel)
+        planned[_posix(dest)] = (repo / src).read_bytes()
+        source_hashes[_posix(src)] = sha256_bytes(planned[_posix(dest)])
+    editing = "references/manuscript-editing.md"
+    planned[editing] = planned[editing].replace(
+        b"../../plain-science/SKILL.md", b"plain-science/guide.md"
+    )
+
     for src_rel, dest_rel in RUNTIME_ROOT_FILES:
         src = repo / src_rel
         if not src.is_file():

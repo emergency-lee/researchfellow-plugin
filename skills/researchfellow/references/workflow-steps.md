@@ -432,6 +432,7 @@ execution evidence and completed result contract. Generated-code existence does 
 3. **Real manuscript Results reference only real analysis outputs.** Discussion includes the required
    bias/limitations paragraphs. If any artifact is `imported`/`draft`, surface its
    provenance in **Limitations** (FR-G5).
+   Apply [Plain Science](manuscript-editing.md) §11 to the draft before mapping.
 4. Run the STROBE/RECORD checklist mapping (see `references/checklist-templates.md`).
 5. Report inspected/partial/missing/not-applicable items with substantive evidence and
    guideline version. Do not claim complete official coverage from the legacy keyword screen.
@@ -464,7 +465,8 @@ a table/figure, checklist coverage adequate. *(Remote: `checklist_map` can deepe
 
 **Process:** compile manuscript, tables, figures, supplements; generate the checklist
 report and an audit-trail (provenance) summary; verify all gates approved; format per the
-target journal's guidelines if specified.
+target journal's guidelines if specified. Use [Plain Science](manuscript-editing.md) §12
+for word limits and reconcile the final abstract with the verified results.
 
 **Compliance advice (FYI only — never a gate, never a blocker):** read
 `research/.system/compliance-checklist.json` and, if any item is unchecked, add ONE advisory
@@ -501,6 +503,7 @@ about IRB or data reality (2026-07-16 D7).
    preserve the primary target and label post-hoc changes. For accepted changes, revise and record in
    `13_revision/round-<N>/diff.md`; draft the reply in
    `13_revision/round-<N>/response.md`.
+   Apply [Plain Science](manuscript-editing.md) §13 to the reply and revised passages.
 3. When the letter + diff are finalized, set that round's `closed_at`. **A new round opens
    a *new* entry — never mutate a closed one.**
 4. If a revision bumps `manuscript` (version increase), run `cascade --changed manuscript`

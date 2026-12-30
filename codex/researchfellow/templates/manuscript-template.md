@@ -13,6 +13,7 @@
      supplied data, never patients.
      Voice: match a target journal's structured-abstract labels — see
      references/exemplars/observational-manuscript-style.md.
+     Edit via references/manuscript-editing.md before final claim mapping.
      Coverage is keyword-screened by scripts/checklist_map.py, not substantively verified.
      Use the actual official checklist and source-cell bindings from
      references/reporting-and-interpretation.md. Methods describes the verified run,

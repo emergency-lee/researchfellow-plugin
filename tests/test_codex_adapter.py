@@ -93,6 +93,7 @@ def _copy_source_archive(dest: Path) -> Path:
         dest / "skills" / "researchfellow",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".DS_Store"),
     )
+    shutil.copytree(ROOT / "skills/plain-science", dest / "skills/plain-science")
     (dest / "adapters" / "codex").mkdir(parents=True, exist_ok=True)
     shutil.copy2(NATIVE_SKILL, dest / "adapters" / "codex" / "SKILL.md")
     shutil.copy2(ROOT / "requirements.txt", dest / "requirements.txt")
@@ -548,12 +549,28 @@ def test_runtime_root_files_constant_includes_07_names():
     assert "plugin.json" in dests
 
 
-def test_plugin_version_is_080(built):
-    assert _expected_plugin_version() == "0.8.0"
+def test_plain_science_is_local_and_portable(built):
+    for skill, target in [(ROOT / "skills/researchfellow", "../../plain-science/SKILL.md"),
+                          (built, "plain-science/guide.md")]:
+        refs = skill / "references"
+        assert "manuscript-editing.md" in (skill / "SKILL.md").read_text()
+        assert (refs / "workflow-steps.md").read_text().count("](manuscript-editing.md)") == 3
+        assert f"]({target})" in (refs / "manuscript-editing.md").read_text()
+        guide = (refs / target).resolve()
+        assert guide.read_bytes() == (ROOT / "skills/plain-science/SKILL.md").read_bytes()
+        for topic in ("wording", "structure", "evidence"):
+            rel = f"references/{topic}.md"
+            assert f"]({rel})" in guide.read_text()
+            assert (guide.parent / rel).read_bytes() == (ROOT / "skills/plain-science" / rel).read_bytes()
+    assert list(built.rglob("SKILL.md")) == [built / "SKILL.md"]
+
+
+def test_plugin_version_is_081(built):
+    assert _expected_plugin_version() == "0.8.1"
     payload = json.loads((built / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
-    assert payload["plugin_version"] == "0.8.0"
+    assert payload["plugin_version"] == "0.8.1"
     copied = json.loads((built / "plugin.json").read_text(encoding="utf-8"))
-    assert copied["version"] == "0.8.0"
+    assert copied["version"] == "0.8.1"
 
 
 def test_marketplace_version_matches_plugin_manifest():

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.1
+
+- Bundle Plain Science for Korean and English drafting, abstract editing and reviewer
+  replies in Steps 11–13. Preserve source bindings and researcher decisions. The
+  Markdown editor is also independently installable from `skills/plain-science`.
+- Include the same writing references in the self-contained Codex distribution.
+
 ## 0.8.0 - 2026-09-24
 
 Response to the 0.6.0 field retrospective (ISSUE-20260921): the researcher decides and

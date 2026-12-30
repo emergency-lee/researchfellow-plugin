@@ -496,6 +496,8 @@ data); prediction → current TRIPOD+AI. Bundled JSON contains machine-screen ma
 not official compliance certification. Surface `required_missing` and inspect substantive coverage;
 keyword hits do not prove completeness. Read `references/reporting-and-interpretation.md`
 for source-cell verification, Methods, tables/figures and Discussion/limitations.
+For drafting, shortening or revising in Steps 11–13, apply the local Plain Science
+editing pass in `references/manuscript-editing.md` before final verification.
 For manuscript **voice**, match the target journal via
 `references/exemplars/observational-manuscript-style.md`.
 For a manuscript/PDF/DOCX handoff, also apply the manuscript delivery section of

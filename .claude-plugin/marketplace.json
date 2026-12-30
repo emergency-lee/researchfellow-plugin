@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "researchfellow",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "source": "./",
       "description": "아이디어 한 줄에서 논문까지 13단계를 함께 가는 AI 공동연구자. 환자 데이터는 로컬에서만 처리."
     }
