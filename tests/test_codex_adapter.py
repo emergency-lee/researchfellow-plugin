@@ -565,12 +565,12 @@ def test_plain_science_is_local_and_portable(built):
     assert list(built.rglob("SKILL.md")) == [built / "SKILL.md"]
 
 
-def test_plugin_version_is_081(built):
-    assert _expected_plugin_version() == "0.8.1"
+def test_plugin_version_is_082(built):
+    assert _expected_plugin_version() == "0.8.2"
     payload = json.loads((built / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
-    assert payload["plugin_version"] == "0.8.1"
+    assert payload["plugin_version"] == "0.8.2"
     copied = json.loads((built / "plugin.json").read_text(encoding="utf-8"))
-    assert copied["version"] == "0.8.1"
+    assert copied["version"] == "0.8.2"
 
 
 def test_marketplace_version_matches_plugin_manifest():

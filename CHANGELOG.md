@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.2
+
+- Expand Plain Science with worked revisions of full paragraphs, a structured
+  abstract and its short form, and examples of how word choice changes a claim.
+- Ship the same guide and references for Claude Code and Codex. Add
+  [12 manual review cases](docs/plain-science-review-cases.md) for comparing revisions.
+
 ## 0.8.1
 
 - Bundle Plain Science for Korean and English drafting, abstract editing and reviewer

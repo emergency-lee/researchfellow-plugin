@@ -1,5 +1,5 @@
 {
-  "content_digest": "db9d556a8a71621dd327b7eeddbd7bc3d9ebbd68cbdb811e7a877b8a55c634ee",
+  "content_digest": "92b5a1645e3105eb827a14a6c2e508d051311b5a9370a6c0993d644bd09dd1bc",
   "generated_paths": [
     "BUILD-PROVENANCE.json",
     "SKILL.md",
@@ -93,10 +93,10 @@
     "templates/sap-template.md",
     "templates/synth-spec-template.json"
   ],
-  "plugin_version": "0.8.1",
+  "plugin_version": "0.8.2",
   "schema_version": 2,
   "source_hashes": {
-    ".claude-plugin/plugin.json": "c6073f1b83953cb4070958de1c22316e8378671e7921f6a80684af7e6b8fefb7",
+    ".claude-plugin/plugin.json": "cad3df463daf2d5502c60a3a8f936541cb051f4f29569d0ba87c1b13f119a70e",
     "adapters/codex/SKILL.md": "a00737a90069b6ac473024e14bdaa8f7d6ff6497ca726d466fabe01cce50ab30",
     "requirements-r-firth.txt": "155ccbfc87eed5df3a95ab4b9844c04c6d2bde15396bd8ae3f09fb3dad093406",
     "requirements-r-mi.txt": "21f533390ddf02d02ada9a018df4481521e6224df14caaec4c0338c1177f9fc6",
@@ -104,10 +104,10 @@
     "requirements.txt": "b6998ed3ae815625a86c18c6f64a8e8a510718bbe59ad591a640f18705290ccb",
     "scripts/build_codex_skill.py": "bb1e1d1a24a885b7e94530ae87cb57824e1251c0315ad640903592572a01bbc6",
     "scripts/evaluate_search.py": "836f7a91d54ccd00764f9e4f04d7c3e50b31dc09789af7f6931ed6e794c14913",
-    "skills/plain-science/SKILL.md": "7d0f1d8be533adc5f7d68b5f59eaab51d21cb01d2d2503022130b1fcce60b9c4",
-    "skills/plain-science/references/evidence.md": "b703723368d0aa4f12ecffa68e245f1295437b577c4478aa4a76667ea08916b1",
-    "skills/plain-science/references/structure.md": "b21242242f4eaf1e402e886201b6f03bb1727a1d2f973b04c24b9ca0edbf3802",
-    "skills/plain-science/references/wording.md": "d0686d697830837c9f1172a987aff565b029e36358d9273e951998bc4d3ba790",
+    "skills/plain-science/SKILL.md": "8935d223b8d8a8f032d9069f05c85689eb13f7438bc75af137a9582a015ca220",
+    "skills/plain-science/references/evidence.md": "effe7c28360672572d3db478f536bd1ad7eabfbcf7a9eb72b57fff2d6a75eaee",
+    "skills/plain-science/references/structure.md": "5a202a3fb39f24ece6d1fb3f4e75600722436d91cd2651c7a401d33a8c26bce9",
+    "skills/plain-science/references/wording.md": "e531f8fe65b0894765c186c26b739a194fad49318b74e6f0220ad65c42d16afb",
     "skills/researchfellow/SKILL.md": "47cf71e63b016d12c85564e37bed521a7e50d349b7dfb824b368810535089284",
     "skills/researchfellow/references/checklist-templates.md": "7063b05ade683986fa8c7a69b5cb48afef461e11b4968b63c1ca41889777ce3c",
     "skills/researchfellow/references/checklists/record.json": "23d5935a6107218a790c6285cbf7d2f3a3dcb3039b0ba0fc1a5948805f98c57b",
