@@ -2,7 +2,9 @@
 
 [스킬 ZIP 다운로드](https://raw.githubusercontent.com/emergency-lee/researchfellow-plugin/plain-science/dist/plain-science.zip) · [편집 지침](SKILL.md) · [ResearchFellow](https://github.com/emergency-lee/researchfellow-plugin/tree/main)
 
-영어와 한국어로 연구 초록, 논문, 연구계획서, 대중 요약을 쓰고 다듬는 독립 스킬입니다. Claude Code와 Codex에서 사용합니다. ZIP에는 Markdown 파일 네 개가 들어 있습니다. 연구 플러그인이나 추가 실행 환경은 필요하지 않습니다.
+Claude Code와 Codex에서 연구계획서, 논문, 초록, 리뷰 답변을 쓰고 다듬는 독립 스킬입니다. 한국어로 요청하거나 메모를 건네도 원고는 영어로 작성합니다. 다른 언어가 필요하면 요청에 언어를 지정하세요.
+
+ZIP에 담긴 스킬 지침과 참조 문서 네 파일은 모두 영어로 작성했습니다. 연구 플러그인이나 추가 실행 환경은 필요하지 않습니다.
 
 ## 개정판에서 다루는 예시
 
